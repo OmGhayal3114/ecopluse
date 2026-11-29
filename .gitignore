@@ -1,0 +1,19 @@
+# Dependencies
+node_modules/
+package-lock.json
+
+# Environment variables & secrets
+.env
+
+# Uploaded runtime user files (preserving seed SVGs)
+uploads/*
+!uploads/seed-before-*.svg
+!uploads/seed-after-*.svg
+!uploads/.gitkeep
+
+# System & editor files
+.DS_Store
+Thumbs.db
+*.log
+.vscode/
+.idea/

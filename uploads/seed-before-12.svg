@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" width="600" height="400" viewBox="0 0 600 400">
+  <rect width="600" height="400" fill="#1a0a00"/>
+  <!-- smoke plumes -->
+  <ellipse cx="200" cy="180" rx="60" ry="90" fill="#888" opacity="0.5"/>
+  <ellipse cx="250" cy="140" rx="50" ry="80" fill="#888" opacity="0.4"/>
+  <ellipse cx="350" cy="170" rx="70" ry="100" fill="#888" opacity="0.45"/>
+  <!-- ground -->
+  <rect x="0" y="310" width="600" height="90" fill="#111"/>
+  <!-- status badge -->
+  <rect x="16" y="16" width="130" height="30" rx="8" fill="#F59E0B" opacity="0.9"/>
+  <text x="81" y="36" font-family="Inter,sans-serif" font-size="13" fill="white" text-anchor="middle">In Progress</text>
+  <!-- category label -->
+  <text x="300" y="360" font-family="Inter,sans-serif" font-size="18" fill="#F59E0B" text-anchor="middle" font-weight="bold">Garbage Burning</text>
+  <!-- ward label -->
+  <text x="300" y="385" font-family="Inter,sans-serif" font-size="13" fill="#94A3B8" text-anchor="middle">Deonar</text>
+</svg>

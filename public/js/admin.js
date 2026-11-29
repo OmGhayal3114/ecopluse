@@ -1,0 +1,389 @@
+/**
+ * public/js/admin.js
+ * View 3 — Authority Resolution Dashboard (Protected Portal)
+ * Features:
+ *   - Secure Authority Login Gate protecting resolution actions
+ *   - Officer Session display & Logout
+ *   - Sortable triage table, severity scoring (confirmations * 2 + age in days)
+ *   - Resolve modal with Before/After photo comparison & official audit notes
+ */
+(function (global) {
+  'use strict';
+
+  var allReports      = [];
+  var sortCol         = 'confirmations';
+  var sortAsc         = false;
+  var initialized     = false;
+  var resolveTargetId = null;
+  var afterFile       = null;
+
+  function el(id) { return document.getElementById(id); }
+
+  // ── Authority Authentication UI State ──────────────────────────────────────
+  function updateAuthUI() {
+    var loginGate = el('authorityLoginGate');
+    var dashContent = el('authorityDashboardContent');
+    var isAuth = EcoAPI.isAuthorityAuthenticated();
+
+    if (isAuth) {
+      var officer = EcoAPI.getOfficer() || { name: 'Authorized Officer', id: 'PMC-7041', department: 'Sanitation Dept' };
+      if (loginGate) loginGate.style.display = 'none';
+      if (dashContent) dashContent.removeAttribute('hidden');
+
+      if (el('officerNameDisplay')) {
+        el('officerNameDisplay').textContent = 'Officer ' + (officer.name || 'Rajesh V. Patil');
+      }
+      if (el('officerMetaDisplay')) {
+        var meta = (officer.id || 'PMC-7041') + ' • ' + (officer.designation || 'Senior Ward Officer') + ' • ' + (officer.department || 'PMC');
+        el('officerMetaDisplay').textContent = meta;
+      }
+      loadReports();
+    } else {
+      if (loginGate) loginGate.style.display = 'flex';
+      if (dashContent) dashContent.setAttribute('hidden', '');
+    }
+  }
+
+  function setupAuthForms() {
+    var form     = el('authorityLoginForm');
+    var submitBtn= el('authLoginBtn');
+    var feedback = el('authFeedback');
+    var autoFill = el('autoFillCredsBtn');
+    var logoutBtn= el('officerLogoutBtn');
+
+    if (autoFill) {
+      autoFill.addEventListener('click', function () {
+        if (el('authOfficerId')) el('authOfficerId').value = 'officer@pmc.gov.in';
+        if (el('authPassword')) el('authPassword').value = 'PMC@EcoPulse2026';
+        if (feedback) feedback.setAttribute('hidden', '');
+        EcoAPI.showToast('Authorized PMC credentials populated.', 'info', 2000);
+      });
+    }
+
+    if (form) {
+      form.addEventListener('submit', function (e) {
+        e.preventDefault();
+        var id = el('authOfficerId') ? el('authOfficerId').value.trim() : '';
+        var pwd = el('authPassword') ? el('authPassword').value.trim() : '';
+
+        if (!id || !pwd) {
+          if (feedback) {
+            feedback.className = 'form-feedback form-feedback--error';
+            feedback.textContent = 'Please enter Officer ID/Email and Password.';
+            feedback.removeAttribute('hidden');
+          }
+          return;
+        }
+
+        if (submitBtn) {
+          submitBtn.classList.add('btn--loading');
+          submitBtn.disabled = true;
+        }
+        if (feedback) feedback.setAttribute('hidden', '');
+
+        EcoAPI.loginAuthority(id, pwd)
+          .then(function (res) {
+            if (submitBtn) {
+              submitBtn.classList.remove('btn--loading');
+              submitBtn.disabled = false;
+            }
+            EcoAPI.showToast(res.message || 'Access granted to Authority Dashboard.', 'success');
+            updateAuthUI();
+          })
+          .catch(function (err) {
+            if (submitBtn) {
+              submitBtn.classList.remove('btn--loading');
+              submitBtn.disabled = false;
+            }
+            if (feedback) {
+              feedback.className = 'form-feedback form-feedback--error';
+              feedback.textContent = '❌ ' + (err.message || 'Invalid officer credentials. Access denied.');
+              feedback.removeAttribute('hidden');
+            }
+          });
+      });
+    }
+
+    if (logoutBtn) {
+      logoutBtn.addEventListener('click', function () {
+        EcoAPI.logoutAuthority();
+        EcoAPI.showToast('Officer session signed out.', 'info', 2500);
+        updateAuthUI();
+      });
+    }
+  }
+
+  // ── Severity score = confirmations * 2 + age-in-days ─────────────────────
+  function severity(r) {
+    return (r.confirmations || 1) * 2 + EcoAPI.ageDays(r.created_at);
+  }
+
+  // ── Build triage table rows ───────────────────────────────────────────────
+  function renderTable(reports) {
+    var tbody = el('triageBody');
+    if (!tbody) return;
+
+    if (!reports.length) {
+      tbody.innerHTML = '<tr><td colspan="8" style="text-align:center;padding:32px;color:#94A3B8;">No reports match current criteria.</td></tr>';
+      return;
+    }
+
+    tbody.innerHTML = reports.map(function (r) {
+      var sev  = severity(r);
+      var sevCls = sev >= 20 ? 'severity-score--high' : sev >= 10 ? 'severity-score--medium' : 'severity-score--low';
+      var statusCls = r.status === 'Resolved' ? 'resolved' : r.status === 'In Progress' ? 'inprogress' : 'reported';
+      var age  = EcoAPI.ageDays(r.created_at);
+      var aqi  = r.aqi_reading !== null && r.aqi_reading !== undefined ? r.aqi_reading : '—';
+      var resolveBtn = r.status !== 'Resolved'
+        ? '<button class="btn btn--emerald btn--sm resolve-btn" data-id="' + r.id + '">Resolve</button>'
+        : '<span style="color:var(--emerald);font-size:12px;font-weight:600;">✓ Done</span>';
+      return (
+        '<tr>' +
+          '<td><span class="severity-score ' + sevCls + '">' + sev + '</span></td>' +
+          '<td style="max-width:200px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;" title="' + EcoAPI.escHtml(r.title) + '">' + EcoAPI.escHtml(r.title.slice(0, 50)) + (r.title.length > 50 ? '…' : '') + '</td>' +
+          '<td>' + EcoAPI.categoryEmoji(r.category) + ' ' + EcoAPI.escHtml(r.category) + '</td>' +
+          '<td>' + EcoAPI.escHtml(r.ward) + '</td>' +
+          '<td><span class="status-badge status-badge--' + statusCls + '">' + EcoAPI.escHtml(r.status) + '</span></td>' +
+          '<td style="font-family:var(--font-mono);">' + age + 'd</td>' +
+          '<td style="font-family:var(--font-mono);">' + aqi + '</td>' +
+          '<td>' + resolveBtn + '</td>' +
+        '</tr>'
+      );
+    }).join('');
+
+    // Attach resolve button handlers
+    tbody.querySelectorAll('.resolve-btn').forEach(function (btn) {
+      btn.addEventListener('click', function () {
+        var id = parseInt(btn.dataset.id, 10);
+        openResolveModal(id);
+      });
+    });
+  }
+
+  // ── Sort helper ───────────────────────────────────────────────────────────
+  function sortReports(col) {
+    if (sortCol === col) { sortAsc = !sortAsc; }
+    else { sortCol = col; sortAsc = false; }
+
+    allReports.sort(function (a, b) {
+      var av = col === 'confirmations' ? severity(a) : a[col];
+      var bv = col === 'confirmations' ? severity(b) : b[col];
+      if (av < bv) return sortAsc ? -1 : 1;
+      if (av > bv) return sortAsc ?  1 : -1;
+      return 0;
+    });
+    applyStatusFilter();
+  }
+
+  function applyStatusFilter() {
+    var filter = el('adminStatusFilter') ? el('adminStatusFilter').value : '';
+    var filtered = filter ? allReports.filter(function (r) { return r.status === filter; }) : allReports;
+    renderTable(filtered);
+  }
+
+  // ── Load reports ──────────────────────────────────────────────────────────
+  function loadReports() {
+    if (!EcoAPI.isAuthorityAuthenticated()) return;
+
+    var tbody = el('triageBody');
+    if (tbody) tbody.innerHTML = '<tr class="table-skeleton"><td colspan="8"><div class="skeleton-row"></div></td></tr>';
+
+    EcoAPI.getReports()
+      .then(function (res) {
+        allReports = (res.data || []).sort(function (a, b) { return severity(b) - severity(a); });
+        applyStatusFilter();
+      })
+      .catch(function (err) {
+        EcoAPI.showToast('Failed to load reports: ' + err.message, 'error');
+      });
+  }
+
+  // ── Resolve modal ─────────────────────────────────────────────────────────
+  function openResolveModal(id) {
+    if (!EcoAPI.isAuthorityAuthenticated()) {
+      EcoAPI.showToast('Authority authentication required to resolve reports.', 'warning');
+      updateAuthUI();
+      return;
+    }
+
+    resolveTargetId = id;
+    afterFile       = null;
+
+    // Reset modal state
+    el('afterPhotoInput').value = '';
+    el('afterPreviewImg').setAttribute('hidden', '');
+    el('afterDropzoneInner').style.display = '';
+    el('resolutionNotes').value = '';
+    el('modalFeedback').setAttribute('hidden', '');
+
+    // Populate info block
+    var report = allReports.find(function (r) { return r.id === id; });
+    var officer = EcoAPI.getOfficer() || { name: 'Officer', id: 'PMC-7041' };
+
+    if (report) {
+      el('modalReportInfo').innerHTML =
+        '<strong>#' + report.id + ' — ' + EcoAPI.escHtml(report.title) + '</strong><br>' +
+        EcoAPI.categoryEmoji(report.category) + ' ' + EcoAPI.escHtml(report.category) +
+        ' &nbsp;|&nbsp; 📍 ' + EcoAPI.escHtml(report.ward) +
+        ' &nbsp;|&nbsp; 🗳 ' + report.confirmations + ' confirmations' +
+        ' &nbsp;|&nbsp; Reported: ' + EcoAPI.daysAgo(report.created_at) + '<br>' +
+        '<small style="color:var(--emerald-d);font-weight:600;">Resolving Official: ' + EcoAPI.escHtml(officer.name) + ' (' + EcoAPI.escHtml(officer.id) + ')</small>';
+
+      var beforeImg = el('modalBeforeImg');
+      beforeImg.src = report.before_image_url || '';
+      beforeImg.onerror = function () { beforeImg.style.display = 'none'; };
+    }
+
+    el('resolveModalBackdrop').removeAttribute('hidden');
+    document.body.style.overflow = 'hidden';
+  }
+
+  function closeResolveModal() {
+    el('resolveModalBackdrop').setAttribute('hidden', '');
+    document.body.style.overflow = '';
+    resolveTargetId = null;
+    afterFile       = null;
+  }
+
+  // ── After photo dropzone in modal ─────────────────────────────────────────
+  function setupAfterDropzone() {
+    var afterDropzone = el('afterDropzone');
+    var afterInput    = el('afterPhotoInput');
+    var afterPreview  = el('afterPreviewImg');
+    var afterInner    = el('afterDropzoneInner');
+
+    if (!afterDropzone) return;
+
+    afterDropzone.addEventListener('click', function () { afterInput.click(); });
+    afterDropzone.addEventListener('keydown', function (e) {
+      if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); afterInput.click(); }
+    });
+    afterDropzone.addEventListener('dragover', function (e) {
+      e.preventDefault(); afterDropzone.classList.add('dragover');
+    });
+    afterDropzone.addEventListener('dragleave', function () {
+      afterDropzone.classList.remove('dragover');
+    });
+    afterDropzone.addEventListener('drop', function (e) {
+      e.preventDefault();
+      afterDropzone.classList.remove('dragover');
+      if (e.dataTransfer.files.length) handleAfterFile(e.dataTransfer.files[0]);
+    });
+    afterInput.addEventListener('change', function () {
+      if (afterInput.files.length) handleAfterFile(afterInput.files[0]);
+    });
+
+    function handleAfterFile(file) {
+      afterFile = file;
+      var reader = new FileReader();
+      reader.onload = function (ev) {
+        afterPreview.src = ev.target.result;
+        afterPreview.removeAttribute('hidden');
+        afterInner.style.display = 'none';
+      };
+      reader.readAsDataURL(file);
+    }
+  }
+
+  // ── Submit resolve ────────────────────────────────────────────────────────
+  function setupResolveSubmit() {
+    var submitBtn = el('submitResolveBtn');
+    if (!submitBtn) return;
+
+    submitBtn.addEventListener('click', function () {
+      if (!EcoAPI.isAuthorityAuthenticated()) {
+        EcoAPI.showToast('Authority session required. Please sign in.', 'error');
+        closeResolveModal();
+        updateAuthUI();
+        return;
+      }
+
+      if (!afterFile) {
+        EcoAPI.showToast('Please upload an "After" cleanup photo.', 'warning'); return;
+      }
+      if (!resolveTargetId) return;
+
+      var fd = new FormData();
+      fd.append('after_image', afterFile);
+      fd.append('resolution_notes', el('resolutionNotes').value || '');
+
+      submitBtn.classList.add('btn--loading');
+      submitBtn.disabled = true;
+      el('modalFeedback').setAttribute('hidden', '');
+
+      EcoAPI.resolveReport(resolveTargetId, fd)
+        .then(function () {
+          submitBtn.classList.remove('btn--loading');
+          submitBtn.disabled = false;
+          EcoAPI.showToast('Issue marked Resolved and audited with Officer ID!', 'success');
+          closeResolveModal();
+          loadReports();
+          if (global.EcoMap) global.EcoMap.reload();
+        })
+        .catch(function (err) {
+          submitBtn.classList.remove('btn--loading');
+          submitBtn.disabled = false;
+          var fb = el('modalFeedback');
+          fb.className = 'form-feedback form-feedback--error';
+          fb.textContent = '❌ ' + (err.message || 'Failed to resolve. Unauthorized or invalid session.');
+          fb.removeAttribute('hidden');
+          if (err.message && err.message.toLowerCase().includes('unauthorized')) {
+            setTimeout(function () {
+              closeResolveModal();
+              updateAuthUI();
+            }, 1500);
+          }
+        });
+    });
+  }
+
+  // ── Sortable column headers ───────────────────────────────────────────────
+  function setupSortableHeaders() {
+    document.querySelectorAll('.triage-table th.sortable').forEach(function (th) {
+      th.addEventListener('click', function () {
+        sortReports(th.dataset.col);
+      });
+    });
+  }
+
+  // ── Initialise ───────────────────────────────────────────────────────────
+  function init() {
+    if (initialized) return;
+    initialized = true;
+
+    setupAuthForms();
+    updateAuthUI();
+
+    if (el('adminRefresh')) el('adminRefresh').addEventListener('click', loadReports);
+    if (el('adminStatusFilter')) el('adminStatusFilter').addEventListener('change', applyStatusFilter);
+
+    // Modal open/close
+    if (el('closeResolveModal')) el('closeResolveModal').addEventListener('click', closeResolveModal);
+    if (el('cancelResolveModal')) el('cancelResolveModal').addEventListener('click', closeResolveModal);
+    if (el('resolveModalBackdrop')) {
+      el('resolveModalBackdrop').addEventListener('click', function (e) {
+        if (e.target === el('resolveModalBackdrop')) closeResolveModal();
+      });
+    }
+
+    // ESC key
+    document.addEventListener('keydown', function (e) {
+      if (e.key === 'Escape' && el('resolveModalBackdrop') && !el('resolveModalBackdrop').hasAttribute('hidden')) {
+        closeResolveModal();
+      }
+    });
+
+    setupAfterDropzone();
+    setupResolveSubmit();
+    setupSortableHeaders();
+  }
+
+  // ── Activate on view switch ───────────────────────────────────────────────
+  document.addEventListener('viewActivated', function (e) {
+    if (e.detail === 'admin') {
+      init();
+      updateAuthUI();
+    }
+  });
+
+}(window));

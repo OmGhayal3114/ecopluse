@@ -1,0 +1,771 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>EcoPulse — Pollution Hotspot Reporter</title>
+
+  <!-- Inter + JetBrains Mono from Google Fonts -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&family=JetBrains+Mono:wght@400;500;700&display=swap" rel="stylesheet" />
+
+  <!-- Leaflet CSS -->
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+
+  <!-- App CSS -->
+  <link rel="stylesheet" href="/css/styles.css" />
+</head>
+<body>
+
+  <!-- ═══════════════════════════════════════════════════════════════
+       NAV BAR
+  ════════════════════════════════════════════════════════════════════ -->
+  <header class="navbar" role="banner">
+    <div class="navbar__brand">
+      <span class="navbar__logo" aria-hidden="true">🌿</span>
+      <span class="navbar__wordmark">Eco<strong>Pulse</strong></span>
+      <span class="navbar__tagline">Pollution Hotspot Reporter</span>
+    </div>
+
+    <!-- Desktop nav tabs -->
+    <nav class="navbar__tabs" role="tablist" aria-label="Main navigation">
+      <button class="nav-tab active" data-view="map"       role="tab" aria-selected="true"  aria-controls="view-map">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="3,6 9,3 15,6 21,3 21,18 15,21 9,18 3,21"/><line x1="9" y1="3" x2="9" y2="18"/><line x1="15" y1="6" x2="15" y2="21"/></svg>
+        Live Map
+      </button>
+      <button class="nav-tab" data-view="report"     role="tab" aria-selected="false" aria-controls="view-report">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"/><path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z"/></svg>
+        Report Issue
+      </button>
+      <button class="nav-tab" data-view="track"      role="tab" aria-selected="false" aria-controls="view-track">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+        Track Ticket
+      </button>
+      <button class="nav-tab" data-view="admin"      role="tab" aria-selected="false" aria-controls="view-admin">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 20h9"/><path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z"/></svg>
+        Authority
+      </button>
+      <button class="nav-tab" data-view="analytics"  role="tab" aria-selected="false" aria-controls="view-analytics">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="18" y1="20" x2="18" y2="10"/><line x1="12" y1="20" x2="12" y2="4"/><line x1="6" y1="20" x2="6" y2="14"/></svg>
+        Analytics
+      </button>
+    </nav>
+
+    <!-- Live status pill -->
+    <div class="navbar__status">
+      <span class="status-dot" id="apiStatusDot" title="API status"></span>
+      <span class="status-label" id="apiStatusLabel">Connecting…</span>
+    </div>
+
+    <!-- Mobile hamburger -->
+    <button class="navbar__hamburger" id="navHamburger" aria-label="Toggle menu" aria-expanded="false">
+      <span></span><span></span><span></span>
+    </button>
+  </header>
+
+  <!-- Mobile nav drawer -->
+  <div class="mobile-nav" id="mobileNav" role="dialog" aria-modal="true" aria-label="Mobile navigation">
+    <button class="nav-tab" data-view="map">🗺 Live Map</button>
+    <button class="nav-tab" data-view="report">✏️ Report Issue</button>
+    <button class="nav-tab" data-view="track">🔍 Track Ticket</button>
+    <button class="nav-tab" data-view="admin">🛡 Authority</button>
+    <button class="nav-tab" data-view="analytics">📊 Analytics</button>
+  </div>
+  <div class="mobile-nav-overlay" id="mobileNavOverlay"></div>
+
+
+  <!-- ═══════════════════════════════════════════════════════════════
+       MAIN CONTENT
+  ════════════════════════════════════════════════════════════════════ -->
+  <main class="main-content" role="main">
+
+    <!-- ─────────────────────────────────────────────────────────────
+         VIEW 1 — LIVE MAP & HEATMAP DASHBOARD
+    ─────────────────────────────────────────────────────────────── -->
+    <section class="view active" id="view-map" role="tabpanel" aria-labelledby="tab-map">
+
+      <!-- Sidebar -->
+      <aside class="sidebar" id="mapSidebar">
+        <button class="sidebar__toggle" id="sidebarToggle" aria-label="Collapse sidebar" aria-expanded="true">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="15 18 9 12 15 6"/></svg>
+        </button>
+
+        <!-- KPI counters -->
+        <div class="kpi-grid">
+          <div class="kpi-card kpi--hotspots">
+            <span class="kpi__value" id="kpiHotspots">—</span>
+            <span class="kpi__label">Active Hotspots</span>
+          </div>
+          <div class="kpi-card kpi--confirmations">
+            <span class="kpi__value" id="kpiConfirmations">—</span>
+            <span class="kpi__label">Confirmations</span>
+          </div>
+          <div class="kpi-card kpi--resolved">
+            <span class="kpi__value" id="kpiResolved">—</span>
+            <span class="kpi__label">Resolved</span>
+          </div>
+          <div class="kpi-card kpi--aqi">
+            <span class="kpi__value" id="kpiAQI">—</span>
+            <span class="kpi__label">Avg AQI</span>
+          </div>
+        </div>
+
+        <!-- Map mode toggle -->
+        <div class="sidebar__section">
+          <label class="toggle-label">Map Mode</label>
+          <div class="toggle-switch-row">
+            <span class="toggle-option active" id="optPins">📍 Pins</span>
+            <label class="toggle-switch" aria-label="Switch between pins and heatmap">
+              <input type="checkbox" id="heatmapToggle" role="switch" />
+              <span class="toggle-track"><span class="toggle-thumb"></span></span>
+            </label>
+            <span class="toggle-option" id="optHeat">🔥 Heatmap</span>
+          </div>
+        </div>
+
+        <!-- Category filter pills -->
+        <div class="sidebar__section">
+          <label class="toggle-label">Category</label>
+          <div class="pill-group" id="categoryFilters" role="group" aria-label="Filter by category">
+            <button class="pill pill--all active" data-cat="all">All</button>
+            <button class="pill pill--gb"  data-cat="Garbage Burning">🔥 Burning</button>
+            <button class="pill pill--cd"  data-cat="Construction Dust">🏗 Dust</button>
+            <button class="pill pill--is"  data-cat="Industrial Smoke">🏭 Industrial</button>
+            <button class="pill pill--id"  data-cat="Illegal Dumping">🗑 Dumping</button>
+          </div>
+        </div>
+
+        <!-- Status checkboxes -->
+        <div class="sidebar__section">
+          <label class="toggle-label">Status</label>
+          <div class="checkbox-group" id="statusFilters" role="group" aria-label="Filter by status">
+            <label class="checkbox-label"><input type="checkbox" value="Reported"    checked /> <span class="dot dot--reported"></span> Reported</label>
+            <label class="checkbox-label"><input type="checkbox" value="In Progress" checked /> <span class="dot dot--inprogress"></span> In Progress</label>
+            <label class="checkbox-label"><input type="checkbox" value="Resolved"    checked /> <span class="dot dot--resolved"></span> Resolved</label>
+          </div>
+        </div>
+
+        <!-- Time filter -->
+        <div class="sidebar__section">
+          <label class="toggle-label" for="timeFilter">Timeframe</label>
+          <select class="select-input" id="timeFilter">
+            <option value="">All Time</option>
+            <option value="24h">Last 24 Hours</option>
+            <option value="nighttime">Night Reports (20:00–05:00)</option>
+            <option value="stale_7d">Stale &gt; 7 Days</option>
+          </select>
+        </div>
+
+        <!-- Priority hotspot list -->
+        <div class="sidebar__section sidebar__section--grow">
+          <label class="toggle-label">Priority Hotspots</label>
+          <div class="hotspot-list" id="hotspotList" role="list" aria-label="Priority hotspot list">
+            <div class="skeleton-list">
+              <div class="skeleton-item"></div>
+              <div class="skeleton-item"></div>
+              <div class="skeleton-item"></div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Apply filters button -->
+        <div class="sidebar__footer">
+          <button class="btn btn--primary btn--full" id="applyFilters">Apply Filters</button>
+          <button class="btn btn--ghost btn--full" id="resetFilters">Reset</button>
+        </div>
+      </aside>
+
+      <!-- Map container -->
+      <div class="map-wrapper">
+        <div id="leafletMap" aria-label="Pollution hotspot map"></div>
+
+        <!-- Floating map controls -->
+        <div class="map-fab-group">
+          <button class="map-fab" id="locateMe" title="Locate me" aria-label="Centre map on my location">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3"/></svg>
+          </button>
+          <button class="map-fab" id="refreshMap" title="Refresh markers" aria-label="Refresh map markers">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M23 4v6h-6"/><path d="M1 20v-6h6"/><path d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15"/></svg>
+          </button>
+        </div>
+      </div>
+    </section>
+
+
+    <!-- ─────────────────────────────────────────────────────────────
+         VIEW 2 — CITIZEN REPORT FORM
+    ─────────────────────────────────────────────────────────────── -->
+    <section class="view" id="view-report" role="tabpanel" aria-labelledby="tab-report">
+      <div class="form-container">
+        <div class="form-header">
+          <h1 class="form-title">Raise a Pollution Grievance</h1>
+          <p class="form-subtitle">Report an environmental hazard to municipal authorities. You will receive an official tracking Ticket Number upon submission.</p>
+        </div>
+
+        <!-- Duplicate detection banner -->
+        <div class="duplicate-banner" id="duplicateBanner" hidden role="alert" aria-live="polite">
+          <div class="duplicate-banner__icon">⚠️</div>
+          <div class="duplicate-banner__content">
+            <strong>Active report nearby!</strong>
+            <span id="duplicateDescription">An unresolved issue was found within 50 m of your location.</span>
+          </div>
+          <div class="duplicate-banner__actions">
+            <button class="btn btn--amber btn--sm" id="confirmExistingBtn">Confirm Existing (+1)</button>
+            <button class="btn btn--ghost btn--sm" id="submitAnywayBtn">Submit New</button>
+          </div>
+        </div>
+
+        <form class="report-form" id="reportForm" novalidate>
+
+          <!-- ── Section 1: Citizen Complainant Details ─────────────────── -->
+          <div class="form-block">
+            <h3 class="form-block__title">👤 Complainant Information</h3>
+            <div class="form-grid-2">
+              <div class="form-section">
+                <label class="form-label required" for="complainantName">Full Name</label>
+                <input class="form-input" type="text" id="complainantName" name="complainant_name"
+                       placeholder="e.g. Ramesh K. Deshmukh" maxlength="150" required />
+              </div>
+              <div class="form-section">
+                <label class="form-label required" for="complainantContact">Mobile / Contact Number</label>
+                <input class="form-input" type="tel" id="complainantContact" name="complainant_contact"
+                       placeholder="e.g. 9822012345" maxlength="15" required />
+              </div>
+            </div>
+          </div>
+
+          <!-- ── Section 2: Administrative Jurisdiction ───────────────── -->
+          <div class="form-block">
+            <h3 class="form-block__title">🏛️ Jurisdiction & Location Details</h3>
+            <div class="form-grid-3">
+              <div class="form-section">
+                <label class="form-label required" for="reportDistrict">District</label>
+                <select class="select-input" id="reportDistrict" name="district" required>
+                  <option value="Pune" selected>Pune</option>
+                  <option value="Mumbai Suburban">Mumbai Suburban</option>
+                  <option value="Mumbai City">Mumbai City</option>
+                  <option value="Thane">Thane</option>
+                  <option value="Navi Mumbai">Navi Mumbai</option>
+                </select>
+              </div>
+              <div class="form-section">
+                <label class="form-label required" for="reportTaluka">Taluka / Zone</label>
+                <select class="select-input" id="reportTaluka" name="taluka" required>
+                  <option value="Haveli" selected>Haveli</option>
+                  <option value="Pune City">Pune City</option>
+                  <option value="Mulshi">Mulshi</option>
+                  <option value="Baramati">Baramati</option>
+                  <option value="Khed">Khed</option>
+                  <option value="Shirur">Shirur</option>
+                  <option value="Maval">Maval</option>
+                </select>
+              </div>
+              <div class="form-section">
+                <label class="form-label required" for="reportVillage">Village / Area / Ward</label>
+                <input class="form-input" type="text" id="reportVillage" name="village"
+                       placeholder="e.g. Kothrud, Baner, Hinjawadi" list="wardSuggestions" required />
+                <datalist id="wardSuggestions">
+                  <option value="Kothrud" /><option value="Baner" /><option value="Hinjawadi" />
+                  <option value="Hadapsar" /><option value="Viman Nagar" /><option value="Shivajinagar" />
+                  <option value="Pimpri" /><option value="Yerawada" /><option value="Kondhwa" />
+                  <option value="Kharadi" /><option value="Dharavi" /><option value="Deonar" />
+                  <option value="Marine Lines" /><option value="Turbhe" /><option value="Malad" />
+                  <option value="Bandra Kurla Complex" /><option value="Taloja" /><option value="Kharghar" />
+                  <option value="Thane West" />
+                </datalist>
+                <input type="hidden" id="reportWard" name="ward" value="Kothrud" />
+              </div>
+            </div>
+          </div>
+
+          <!-- ── Section 3: Pollution Observation ─────────────────────── -->
+          <div class="form-block">
+            <h3 class="form-block__title">🔥 Pollution Observation</h3>
+
+            <div class="form-section">
+              <label class="form-label required" for="reportTitle">Complaint Title</label>
+              <input class="form-input" type="text" id="reportTitle" name="title"
+                     placeholder="Brief, specific title e.g. 'Dense smoke from garbage burning behind depot'"
+                     maxlength="255" required />
+            </div>
+
+            <div class="form-section">
+              <label class="form-label required" for="reportCategory">Category</label>
+              <select class="select-input" id="reportCategory" name="category" required>
+                <option value="">— Select pollution category —</option>
+                <option value="Garbage Burning">🔥 Garbage Burning</option>
+                <option value="Construction Dust">🏗 Construction Dust</option>
+                <option value="Industrial Smoke">🏭 Industrial Smoke</option>
+                <option value="Illegal Dumping">🗑 Illegal Dumping</option>
+              </select>
+              <p class="form-hint" id="categoryHint" hidden>AI suggested category — you can change it.</p>
+            </div>
+
+            <div class="form-section">
+              <label class="form-label required" for="reportDesc">Description</label>
+              <textarea class="form-input form-textarea" id="reportDesc" name="description"
+                        placeholder="Describe what you observe: smoke colour, chemical smell, estimated duration, nearby schools or hospitals affected…"
+                        rows="4" maxlength="2000" required></textarea>
+              <div class="char-counter"><span id="descCharCount">0</span>/2000</div>
+            </div>
+          </div>
+
+          <!-- ── Section 4: Photographic Evidence & Coordinates ───────── -->
+          <div class="form-block">
+            <h3 class="form-block__title">📷 Photographic Proof & Exact Location</h3>
+
+            <div class="form-section">
+              <label class="form-label required">Before Photo — Evidence</label>
+              <div class="dropzone" id="dropzone" role="button" tabindex="0" aria-label="Upload pollution evidence photo">
+                <div class="dropzone__inner" id="dropzoneInner">
+                  <svg class="dropzone__icon" width="40" height="40" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M14.5 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7.5L14.5 2z"/><polyline points="14,2 14,8 20,8"/><line x1="12" y1="18" x2="12" y2="12"/><line x1="9" y1="15" x2="15" y2="15"/></svg>
+                  <p class="dropzone__title">Drag & drop photo or click to browse</p>
+                  <p class="dropzone__hint">JPEG, PNG, WebP • Max 10 MB</p>
+                </div>
+                <img class="dropzone__preview" id="photoPreview" alt="Preview" hidden />
+                <input type="file" id="photoInput" name="before_image" accept="image/*" class="sr-only" required />
+              </div>
+
+              <!-- EXIF + AI chip row -->
+              <div class="chip-row" id="chipRow" hidden>
+                <span class="chip chip--exif" id="exifChip">📷 EXIF: checking…</span>
+                <span class="chip chip--ai"   id="aiChip">🤖 AI: analysing…</span>
+                <button type="button" class="chip chip--clear" id="clearPhoto" aria-label="Remove photo">✕ Clear</button>
+              </div>
+            </div>
+
+            <div class="form-section">
+              <label class="form-label required">Precise GPS Coordinates</label>
+              <div class="location-row">
+                <button type="button" class="btn btn--secondary" id="detectLocation">
+                  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3"/></svg>
+                  Auto-detect GPS
+                </button>
+                <span class="location-coords" id="locationCoordsDisplay">Not set</span>
+              </div>
+              <div class="mini-map-container">
+                <div id="miniMap" aria-label="Drag marker to fine-tune location"></div>
+                <p class="mini-map-hint">Drag the marker to pinpoint the exact smoke source or dumping ground.</p>
+              </div>
+              <input type="hidden" id="reportLat" name="latitude" required />
+              <input type="hidden" id="reportLng" name="longitude" required />
+            </div>
+          </div>
+
+          <!-- ── Submit Actions ─────────────────────────────────────── -->
+          <div class="form-actions">
+            <button type="submit" class="btn btn--primary btn--lg" id="submitReportBtn">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="22" y1="2" x2="11" y2="13"/><polygon points="22,2 15,22 11,13 2,9"/></svg>
+              Raise Complaint & Generate Ticket
+            </button>
+            <button type="reset" class="btn btn--ghost btn--lg">Clear Form</button>
+          </div>
+
+          <!-- Submit feedback / Ticket confirmation card -->
+          <div class="form-feedback" id="formFeedback" hidden role="alert" aria-live="polite"></div>
+
+        </form>
+      </div>
+    </section>
+
+
+    <!-- ─────────────────────────────────────────────────────────────
+         VIEW 3 — CITIZEN GRIEVANCE TICKET TRACKER
+    ─────────────────────────────────────────────────────────────── -->
+    <section class="view" id="view-track" role="tabpanel" aria-labelledby="tab-track">
+      <div class="track-container">
+        <div class="page-header">
+          <div>
+            <h1 class="page-title">Track Grievance Ticket</h1>
+            <p class="page-subtitle">Track municipal inspection status, community upvotes, and photographic resolution proof in real time.</p>
+          </div>
+        </div>
+
+        <!-- Search Box -->
+        <div class="track-search-card">
+          <form class="track-search-form" id="trackForm">
+            <div class="track-input-group">
+              <span class="track-search-icon">🔍</span>
+              <input type="text" class="form-input track-search-input" id="trackQueryInput"
+                     placeholder="Enter Ticket No. (e.g. EP-2026-PUN-GB-1043) or Mobile Number or Report ID" required />
+              <button type="submit" class="btn btn--emerald btn--lg" id="trackSearchBtn">
+                Track Status
+              </button>
+            </div>
+          </form>
+
+          <!-- Quick Samples -->
+          <div class="track-samples-row">
+            <span class="track-samples-label">💡 Sample Active Grievances:</span>
+            <button type="button" class="track-chip-sample" data-ticket="EP-2026-PUN-GB-1043">EP-2026-PUN-GB-1043 (Kothrud)</button>
+            <button type="button" class="track-chip-sample" data-ticket="EP-2026-PUN-CD-1086">EP-2026-PUN-CD-1086 (Baner)</button>
+            <button type="button" class="track-chip-sample" data-ticket="EP-2026-MUM-IS-1473">EP-2026-MUM-IS-1473 (Dharavi)</button>
+          </div>
+        </div>
+
+        <div class="form-feedback" id="trackFeedback" hidden role="alert" aria-live="polite"></div>
+
+        <!-- Ticket Result Container (loaded dynamically) -->
+        <div id="ticketResultContainer" hidden></div>
+      </div>
+    </section>
+
+
+    <!-- ─────────────────────────────────────────────────────────────
+         VIEW 4 — AUTHORITY RESOLUTION DASHBOARD (PROTECTED)
+    ─────────────────────────────────────────────────────────────── -->
+    <section class="view" id="view-admin" role="tabpanel" aria-labelledby="tab-admin">
+      
+      <!-- ── SECTION A: AUTHORITY LOGIN GATE (Protected) ──────────── -->
+      <div class="auth-gate" id="authorityLoginGate">
+        <div class="auth-card">
+          <div class="auth-card__header">
+            <div class="auth-card__icon-wrap">
+              <span class="auth-card__icon">🛡️</span>
+            </div>
+            <div class="auth-badge">Restricted Access • Authorized Municipal Officers Only</div>
+            <h1 class="auth-card__title">Authority Portal Login</h1>
+            <p class="auth-card__desc">
+              Verification required to access the Hotspot Triage & Resolution Dashboard. Unauthorized resolution or tampering is strictly prohibited.
+            </p>
+          </div>
+
+          <form class="auth-form" id="authorityLoginForm" novalidate>
+            <div class="form-section">
+              <label class="form-label required" for="authOfficerId">Officer ID or Official Email</label>
+              <input class="form-input" type="text" id="authOfficerId" name="identifier"
+                     placeholder="e.g. officer@pmc.gov.in or PMC-7041" autocomplete="username" required />
+            </div>
+
+            <div class="form-section">
+              <label class="form-label required" for="authPassword">Officer Password</label>
+              <input class="form-input" type="password" id="authPassword" name="password"
+                     placeholder="Enter security password" autocomplete="current-password" required />
+            </div>
+
+            <button type="submit" class="btn btn--emerald btn--full btn--lg" id="authLoginBtn">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><rect x="3" y="11" width="18" height="11" rx="2" ry="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>
+              Sign In as Authority Officer
+            </button>
+
+            <!-- Quick Auto-Fill for Testing -->
+            <div class="auth-demo-hint">
+              <div class="auth-demo-hint__row">
+                <span class="auth-demo-hint__title">⚡ Authorized Demo Credentials</span>
+                <button type="button" class="btn btn--ghost btn--sm" id="autoFillCredsBtn">Auto-fill</button>
+              </div>
+              <p class="auth-demo-hint__text">
+                <strong>Email:</strong> <code>officer@pmc.gov.in</code> &nbsp;•&nbsp; <strong>Pass:</strong> <code>PMC@EcoPulse2026</code><br>
+                <small>Or fast-login: <code>admin</code> / <code>admin</code></small>
+              </p>
+            </div>
+
+            <div class="form-feedback" id="authFeedback" hidden role="alert" aria-live="polite"></div>
+
+            <div class="auth-security-notice">
+              ⚖️ <strong>Municipal Security Policy:</strong> Every resolution requires verified "After" cleanup photo evidence and is permanently logged with the officer's credentials.
+            </div>
+          </form>
+        </div>
+      </div>
+
+      <!-- ── SECTION B: AUTHORITY DASHBOARD (Unlocked) ─────────────── -->
+      <div class="admin-container" id="authorityDashboardContent" hidden>
+        <!-- Officer Session Header Banner -->
+        <div class="officer-banner">
+          <div class="officer-banner__profile">
+            <span class="officer-banner__avatar">👮‍♂️</span>
+            <div class="officer-banner__details">
+              <div class="officer-banner__name" id="officerNameDisplay">Officer Rajesh V. Patil</div>
+              <div class="officer-banner__meta" id="officerMetaDisplay">PMC-7041 • Sanitation & Solid Waste Management (Pune Municipal Corp)</div>
+            </div>
+          </div>
+          <button class="btn btn--ghost btn--sm" id="officerLogoutBtn">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><polyline points="16 17 21 12 16 7"/><line x1="21" y1="12" x2="9" y2="12"/></svg>
+            Sign Out
+          </button>
+        </div>
+
+        <div class="page-header">
+          <div>
+            <h1 class="page-title">Authority Resolution Dashboard</h1>
+            <p class="page-subtitle">Triage and resolve open pollution hotspots ranked by community confirmations and age.</p>
+          </div>
+          <div class="admin-controls">
+            <select class="select-input select-input--sm" id="adminStatusFilter">
+              <option value="">All Statuses</option>
+              <option value="Reported">Reported</option>
+              <option value="In Progress">In Progress</option>
+              <option value="Resolved">Resolved</option>
+            </select>
+            <button class="btn btn--secondary btn--sm" id="adminRefresh">
+              <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M23 4v6h-6"/><path d="M1 20v-6h6"/><path d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15"/></svg>
+              Refresh
+            </button>
+          </div>
+        </div>
+
+        <!-- Triage table -->
+        <div class="table-wrapper">
+          <table class="triage-table" id="triageTable" aria-label="Open pollution hotspots">
+            <thead>
+              <tr>
+                <th class="sortable" data-col="confirmations">Severity <span class="sort-icon">↕</span></th>
+                <th>Title</th>
+                <th>Category</th>
+                <th>Ward</th>
+                <th>Status</th>
+                <th>Age (days)</th>
+                <th>AQI</th>
+                <th>Action</th>
+              </tr>
+            </thead>
+            <tbody id="triageBody">
+              <tr class="table-skeleton"><td colspan="8"><div class="skeleton-row"></div></td></tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+
+    <!-- ─────────────────────────────────────────────────────────────
+         VIEW 5 — WARD ACCOUNTABILITY & ANALYTICS
+    ─────────────────────────────────────────────────────────────── -->
+    <section class="view" id="view-analytics" role="tabpanel" aria-labelledby="tab-analytics">
+      <div class="analytics-container">
+        <div class="page-header">
+          <div>
+            <h1 class="page-title">Ward Accountability & Analytics</h1>
+            <p class="page-subtitle">Track pollution response rates and identify systemic gaps across city wards.</p>
+          </div>
+          <button class="btn btn--secondary btn--sm" id="analyticsRefresh">
+            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M23 4v6h-6"/><path d="M1 20v-6h6"/><path d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15"/></svg>
+            Refresh
+          </button>
+        </div>
+
+        <!-- Summary KPIs -->
+        <div class="analytics-kpi-row" id="analyticsKPIRow">
+          <div class="analytics-kpi">
+            <span class="analytics-kpi__value" id="akTotal">—</span>
+            <span class="analytics-kpi__label">Total Reports</span>
+          </div>
+          <div class="analytics-kpi analytics-kpi--resolved">
+            <span class="analytics-kpi__value" id="akResolved">—</span>
+            <span class="analytics-kpi__label">Resolved</span>
+          </div>
+          <div class="analytics-kpi analytics-kpi--rate">
+            <span class="analytics-kpi__value" id="akRate">—%</span>
+            <span class="analytics-kpi__label">Resolution Rate</span>
+          </div>
+          <div class="analytics-kpi analytics-kpi--aqi">
+            <span class="analytics-kpi__value" id="akAQI">—</span>
+            <span class="analytics-kpi__label">Avg AQI</span>
+          </div>
+          <div class="analytics-kpi analytics-kpi--confirmations">
+            <span class="analytics-kpi__value" id="akConfirmations">—</span>
+            <span class="analytics-kpi__label">Total Confirmations</span>
+          </div>
+        </div>
+
+        <!-- Charts row -->
+        <div class="charts-grid">
+          <!-- Bar: Ward comparison -->
+          <div class="chart-card chart-card--wide">
+            <h2 class="chart-title">Ward-wise Reports vs Resolved</h2>
+            <div class="chart-wrapper">
+              <canvas id="wardBarChart" aria-label="Bar chart showing reports vs resolved by ward"></canvas>
+            </div>
+          </div>
+
+          <!-- Doughnut: Category breakdown -->
+          <div class="chart-card">
+            <h2 class="chart-title">Category Breakdown</h2>
+            <div class="chart-wrapper chart-wrapper--doughnut">
+              <canvas id="categoryDoughnut" aria-label="Doughnut chart of pollution categories"></canvas>
+            </div>
+          </div>
+
+          <!-- Bar: Status overview -->
+          <div class="chart-card">
+            <h2 class="chart-title">Status Overview</h2>
+            <div class="chart-wrapper chart-wrapper--small">
+              <canvas id="statusBarChart" aria-label="Bar chart of report statuses"></canvas>
+            </div>
+          </div>
+        </div>
+
+        <!-- Ward leaderboard table -->
+        <div class="leaderboard-section">
+          <h2 class="section-title">Ward Responsiveness Leaderboard</h2>
+          <div class="table-wrapper">
+            <table class="leaderboard-table" id="leaderboardTable" aria-label="Ward responsiveness leaderboard">
+              <thead>
+                <tr>
+                  <th>Rank</th>
+                  <th>Ward</th>
+                  <th>Total</th>
+                  <th>Resolved</th>
+                  <th>Resolution Rate</th>
+                  <th>Avg Turnaround</th>
+                  <th>Grade</th>
+                </tr>
+              </thead>
+              <tbody id="leaderboardBody">
+                <tr class="table-skeleton"><td colspan="7"><div class="skeleton-row"></div></td></tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+    </section>
+
+  </main><!-- /main -->
+
+
+  <!-- ═══════════════════════════════════════════════════════════════
+       RESOLVE MODAL (Authority)
+  ════════════════════════════════════════════════════════════════════ -->
+  <div class="modal-backdrop" id="resolveModalBackdrop" hidden role="dialog" aria-modal="true" aria-labelledby="resolveModalTitle">
+    <div class="modal">
+      <div class="modal__header">
+        <h2 class="modal__title" id="resolveModalTitle">Resolve Issue</h2>
+        <button class="modal__close" id="closeResolveModal" aria-label="Close modal">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+        </button>
+      </div>
+
+      <div class="modal__body">
+        <div class="modal__report-info" id="modalReportInfo"></div>
+
+        <!-- Before / After photo comparison -->
+        <div class="photo-comparison">
+          <div class="photo-comparison__slot">
+            <label class="photo-comparison__label">Before</label>
+            <img class="photo-comparison__img" id="modalBeforeImg" src="" alt="Before" />
+          </div>
+          <div class="photo-comparison__slot">
+            <label class="photo-comparison__label">After (upload required)</label>
+            <div class="dropzone dropzone--modal" id="afterDropzone" role="button" tabindex="0" aria-label="Upload after photo">
+              <div class="dropzone__inner" id="afterDropzoneInner">
+                <svg width="30" height="30" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M14.5 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7.5L14.5 2z"/><polyline points="14,2 14,8 20,8"/><line x1="12" y1="18" x2="12" y2="12"/><line x1="9" y1="15" x2="15" y2="15"/></svg>
+                <p>Upload "After" cleanup photo</p>
+              </div>
+              <img class="dropzone__preview" id="afterPreviewImg" alt="After preview" hidden />
+              <input type="file" id="afterPhotoInput" accept="image/*" class="sr-only" />
+            </div>
+          </div>
+        </div>
+
+        <!-- Resolution notes -->
+        <div class="form-section">
+          <label class="form-label" for="resolutionNotes">Resolution Notes</label>
+          <textarea class="form-input form-textarea" id="resolutionNotes"
+                    placeholder="Describe actions taken, cleanup details, follow-up plan…"
+                    rows="3" maxlength="1000"></textarea>
+        </div>
+
+        <!-- Modal feedback -->
+        <div class="form-feedback" id="modalFeedback" hidden role="alert" aria-live="polite"></div>
+      </div>
+
+      <div class="modal__footer">
+        <button class="btn btn--ghost" id="cancelResolveModal">Cancel</button>
+        <button class="btn btn--emerald btn--lg" id="submitResolveBtn">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="20 6 9 17 4 12"/></svg>
+          Mark as Resolved
+        </button>
+      </div>
+    </div>
+  </div>
+
+
+  <!-- ═══════════════════════════════════════════════════════════════
+       TOAST NOTIFICATIONS
+  ════════════════════════════════════════════════════════════════════ -->
+  <div class="toast-container" id="toastContainer" aria-live="polite" aria-atomic="true"></div>
+
+
+  <!-- ═══════════════════════════════════════════════════════════════
+       SCRIPTS — CDNs first, then app modules
+  ════════════════════════════════════════════════════════════════════ -->
+  <!-- Leaflet -->
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+  <!-- Leaflet.heat -->
+  <script src="https://unpkg.com/leaflet.heat@0.2.0/dist/leaflet-heat.js"></script>
+  <!-- Chart.js -->
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.3/dist/chart.umd.min.js"></script>
+
+  <!-- App modules -->
+  <script src="/js/api.js"></script>
+  <script src="/js/map.js"></script>
+  <script src="/js/report.js"></script>
+  <script src="/js/track.js"></script>
+  <script src="/js/admin.js"></script>
+  <script src="/js/analytics.js"></script>
+
+  <!-- Bootstrap SPA routing & global nav -->
+  <script>
+  (function () {
+    'use strict';
+
+    // ── View switcher ─────────────────────────────────────────────────────
+    var views    = document.querySelectorAll('.view');
+    var navTabs  = document.querySelectorAll('.nav-tab');
+    var currentView = 'map';
+
+    function switchView(viewId) {
+      currentView = viewId;
+      views.forEach(function (v) { v.classList.toggle('active', v.id === 'view-' + viewId); });
+      document.querySelectorAll('.nav-tab').forEach(function (t) {
+        t.classList.toggle('active', t.dataset.view === viewId);
+        t.setAttribute('aria-selected', t.dataset.view === viewId ? 'true' : 'false');
+      });
+      closeMobileNav();
+      document.dispatchEvent(new CustomEvent('viewActivated', { detail: viewId }));
+    }
+    window.switchView = switchView;
+
+    document.querySelectorAll('.nav-tab').forEach(function (btn) {
+      btn.addEventListener('click', function () { switchView(btn.dataset.view); });
+    });
+
+    // ── Mobile nav ────────────────────────────────────────────────────────
+    var hamburger = document.getElementById('navHamburger');
+    var mobileNav = document.getElementById('mobileNav');
+    var overlay   = document.getElementById('mobileNavOverlay');
+
+    function openMobileNav()  { mobileNav.classList.add('open'); overlay.classList.add('open'); hamburger.setAttribute('aria-expanded', 'true'); }
+    function closeMobileNav() { mobileNav.classList.remove('open'); overlay.classList.remove('open'); hamburger.setAttribute('aria-expanded', 'false'); }
+
+    hamburger.addEventListener('click', function () {
+      mobileNav.classList.contains('open') ? closeMobileNav() : openMobileNav();
+    });
+    overlay.addEventListener('click', closeMobileNav);
+
+    // ── API health ping ───────────────────────────────────────────────────
+    var statusDot   = document.getElementById('apiStatusDot');
+    var statusLabel = document.getElementById('apiStatusLabel');
+
+    function pingAPI() {
+      fetch('/api/health')
+        .then(function (r) { return r.ok ? r.json() : Promise.reject(r.status); })
+        .then(function () {
+          statusDot.className   = 'status-dot status-dot--ok';
+          statusLabel.textContent = 'API Online';
+        })
+        .catch(function () {
+          statusDot.className   = 'status-dot status-dot--err';
+          statusLabel.textContent = 'API Offline';
+        });
+    }
+    pingAPI();
+    setInterval(pingAPI, 30000);
+
+  }());
+  </script>
+
+</body>
+</html>
