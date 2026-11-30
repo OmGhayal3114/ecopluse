@@ -25,6 +25,16 @@
           var icon = step.completed ? '✓' : step.step;
           var timeStr = step.timestamp ? EcoAPI.formatDate(step.timestamp) : (step.completed ? 'Completed' : 'Pending');
 
+          var officerBadgeHtml = '';
+          if (step.officer_level) {
+            officerBadgeHtml =
+              '<div style="margin:4px 0 6px;">' +
+                '<span class="officer-level-badge officer-level-badge--l' + step.officer_level + '">' +
+                  EcoAPI.escHtml(step.officer_badge_text || ('Level ' + step.officer_level)) +
+                '</span>' +
+              '</div>';
+          }
+
           return (
             '<div class="track-step ' + stepCls + '">' +
               '<div class="track-step__marker">' + icon + '</div>' +
@@ -33,6 +43,7 @@
                   '<span class="track-step__title">' + EcoAPI.escHtml(step.title) + '</span>' +
                   '<span class="track-step__time">' + timeStr + '</span>' +
                 '</div>' +
+                officerBadgeHtml +
                 '<p class="track-step__desc">' + EcoAPI.escHtml(step.description) + '</p>' +
               '</div>' +
             '</div>'
@@ -42,7 +53,7 @@
     );
   }
 
-  function renderTicketDetails(data, timeline) {
+  function renderTicketDetails(data, timeline, audits) {
     var container = el('ticketResultContainer');
     if (!container) return;
 
@@ -78,14 +89,55 @@
         '</div>';
     }
 
-    // Resolution notes
+    // Official Level-Wise Resolution & Audit Trail
     var resolutionHtml = '';
-    if (data.resolution_notes) {
+    var hasAudits = (audits && (audits.dispatchOfficer || audits.resolveOfficer || (audits.customNotes && audits.customNotes.length))) || data.resolution_notes;
+
+    if (hasAudits) {
+      var auditCardsHtml = '';
+
+      if (audits && audits.dispatchOfficer) {
+        var dLvl = audits.dispatchOfficer.level || 1;
+        auditCardsHtml +=
+          '<div class="track-audit-level-card">' +
+            '<div class="track-audit-level-card__header">' +
+              '<span class="officer-level-badge officer-level-badge--l' + dLvl + '">' + EcoAPI.escHtml(audits.dispatchOfficer.level_name) + '</span>' +
+              '<span class="track-audit-level-card__tag">🚚 Field Squad Dispatched</span>' +
+            '</div>' +
+            '<div class="track-audit-level-card__name">' + EcoAPI.escHtml(audits.dispatchOfficer.name) + ' &bull; <span style="font-weight:400;color:var(--slate-600);">' + EcoAPI.escHtml(audits.dispatchOfficer.designation) + '</span></div>' +
+            '<div class="track-audit-level-card__body">Field mitigation squad mobilized for site inspection and containment in ' + EcoAPI.escHtml(data.ward || data.village) + '.</div>' +
+          '</div>';
+      }
+
+      if (audits && audits.resolveOfficer) {
+        var rLvl = audits.resolveOfficer.level || 3;
+        auditCardsHtml +=
+          '<div class="track-audit-level-card track-audit-level-card--resolved">' +
+            '<div class="track-audit-level-card__header">' +
+              '<span class="officer-level-badge officer-level-badge--l' + rLvl + '">' + EcoAPI.escHtml(audits.resolveOfficer.level_name) + '</span>' +
+              '<span class="track-audit-level-card__tag">🛡️ Certified Resolution Audit</span>' +
+            '</div>' +
+            '<div class="track-audit-level-card__name">' + EcoAPI.escHtml(audits.resolveOfficer.name) + ' &bull; <span style="font-weight:400;color:var(--slate-600);">' + EcoAPI.escHtml(audits.resolveOfficer.designation) + '</span></div>' +
+            (data.resolved_at ? '<div class="track-audit-level-card__time">Verified & Signed Off: ' + EcoAPI.formatDate(data.resolved_at) + '</div>' : '') +
+          '</div>';
+      }
+
+      if (audits && audits.customNotes && audits.customNotes.length) {
+        auditCardsHtml +=
+          '<div class="track-resolution-box__body" style="margin-top:10px;padding:10px 12px;background:#FFF;border-radius:6px;border:1px solid var(--slate-200);">' +
+            '<strong>Official Remarks:</strong><br>' +
+            audits.customNotes.map(function(n) { return EcoAPI.escHtml(n); }).join('<br>') +
+          '</div>';
+      } else if (!audits && data.resolution_notes) {
+        auditCardsHtml +=
+          '<div class="track-resolution-box__body">' + EcoAPI.escHtml(data.resolution_notes) + '</div>';
+      }
+
       resolutionHtml =
         '<div class="track-resolution-box">' +
-          '<div class="track-resolution-box__title">🛡️ Official Resolution & Municipal Audit Sign-Off</div>' +
-          '<div class="track-resolution-box__body">' + EcoAPI.escHtml(data.resolution_notes) + '</div>' +
-          (data.resolved_at ? '<div class="track-resolution-box__time">Verified on: ' + EcoAPI.formatDate(data.resolved_at) + '</div>' : '') +
+          '<div class="track-resolution-box__title">🛡️ Official Level-Wise Action & Municipal Audit Trail</div>' +
+          auditCardsHtml +
+          (data.resolved_at && (!audits || !audits.resolveOfficer) ? '<div class="track-resolution-box__time">Verified on: ' + EcoAPI.formatDate(data.resolved_at) + '</div>' : '') +
         '</div>';
     }
 
@@ -344,7 +396,7 @@
           searchBtn.classList.remove('btn--loading');
           searchBtn.disabled = false;
         }
-        renderTicketDetails(res.data, res.timeline);
+        renderTicketDetails(res.data, res.timeline, res.audits);
       })
       .catch(function (err) {
         if (searchBtn) {

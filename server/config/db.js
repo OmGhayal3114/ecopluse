@@ -89,8 +89,37 @@ try {
 let memReports = [];
 let memConfirmations = new Set();
 let nextId = 1;
+const CACHE_FILE = path.join(__dirname, '../../uploads/reports-cache.json');
+
+function persistMemStore() {
+  try {
+    const dir = path.dirname(CACHE_FILE);
+    if (!fs.existsSync(dir)) fs.mkdirSync(dir, { recursive: true });
+    fs.writeFileSync(CACHE_FILE, JSON.stringify(memReports, null, 2), 'utf8');
+  } catch (e) {
+    console.warn('[DB] Could not persist reports cache to disk:', e.message);
+  }
+}
 
 function initMemStore() {
+  try {
+    if (fs.existsSync(CACHE_FILE)) {
+      const raw = fs.readFileSync(CACHE_FILE, 'utf8');
+      const parsed = JSON.parse(raw);
+      if (Array.isArray(parsed) && parsed.length > 0) {
+        memReports = parsed.map(r => ({
+          ...r,
+          created_at: r.created_at ? new Date(r.created_at) : new Date(),
+          resolved_at: r.resolved_at ? new Date(r.resolved_at) : null,
+        }));
+        nextId = Math.max(...memReports.map(r => Number(r.id) || 0), 0) + 1;
+        return;
+      }
+    }
+  } catch (e) {
+    console.warn('[DB] Could not load reports cache from disk, falling back to seed data:', e.message);
+  }
+
   memReports = REPORTS.map((r, i) => {
     const id = i + 1;
     const daysAgo = (i * 1.4) % 25;
@@ -110,6 +139,7 @@ function initMemStore() {
       title: r.title,
       description: r.description,
       category: r.category,
+      state: 'Maharashtra',
       district: isMumbai ? (r.ward === 'Thane West' ? 'Thane' : 'Mumbai') : 'Pune',
       taluka: isMumbai ? (r.ward === 'Thane West' ? 'Thane' : 'Kurla') : 'Haveli',
       village: r.ward,
@@ -131,6 +161,7 @@ function initMemStore() {
     };
   });
   nextId = memReports.length + 1;
+  persistMemStore();
 }
 initMemStore();
 
@@ -140,14 +171,19 @@ async function memQuery(sql, args = []) {
 
   // Ticket tracking lookup: WHERE ticket_number = ? OR id = ? OR complainant_contact = ?
   if (norm.includes('ticket_number = ?') || (norm.includes('complainant_contact = ?') && norm.includes('reports'))) {
-    const searchVal = String(args[0] || '').trim().toLowerCase();
-    const numVal    = Number(args[1] !== undefined ? args[1] : args[0]);
+    const rawVal = String(args[0] || '').trim();
+    const cleanSearch = rawVal.replace(/^#/, '').trim().toLowerCase();
+    const numVal = Number(args[1] !== undefined ? args[1] : (isNaN(Number(rawVal)) ? -1 : Number(rawVal)));
+    const digitsOnly = rawVal.replace(/\D/g, '');
 
-    const found = memReports.filter(r =>
-      (r.ticket_number && r.ticket_number.toLowerCase() === searchVal) ||
-      (r.id === numVal && !isNaN(numVal) && numVal > 0) ||
-      (r.complainant_contact && r.complainant_contact.replace(/\D/g, '') === searchVal.replace(/\D/g, ''))
-    );
+    const found = memReports.filter(r => {
+      const tNo = String(r.ticket_number || '').trim().toLowerCase();
+      const matchTicket = tNo === cleanSearch || tNo === rawVal.toLowerCase() || (cleanSearch.length >= 6 && tNo.includes(cleanSearch));
+      const matchId = (r.id === numVal && !isNaN(numVal) && numVal > 0);
+      const contactDigits = String(r.complainant_contact || '').replace(/\D/g, '');
+      const matchContact = digitsOnly.length >= 7 && (contactDigits.includes(digitsOnly) || digitsOnly.includes(contactDigits));
+      return matchTicket || matchId || matchContact;
+    });
     return [found];
   }
 
@@ -211,10 +247,10 @@ async function memQuery(sql, args = []) {
     return [found];
   }
 
-  // 5. Single report: SELECT id, status FROM reports WHERE id = ?
-  if (norm.startsWith('SELECT id, status FROM reports WHERE id = ?')) {
+  // 5. Single report: SELECT id, status... FROM reports WHERE id = ?
+  if (norm.startsWith('SELECT id, status') && norm.includes('FROM reports WHERE id = ?')) {
     const id = Number(args[0]);
-    const found = memReports.filter(r => r.id === id).map(r => ({ id: r.id, status: r.status }));
+    const found = memReports.filter(r => r.id === id).map(r => ({ id: r.id, status: r.status, resolution_notes: r.resolution_notes }));
     return [found];
   }
 
@@ -296,6 +332,7 @@ async function memQuery(sql, args = []) {
     }
 
     memReports.unshift(newReport);
+    persistMemStore();
     return [{ insertId: newReport.id }];
   }
 
@@ -316,7 +353,10 @@ async function memQuery(sql, args = []) {
   if (norm.startsWith('UPDATE reports SET confirmations = confirmations + 1')) {
     const id = Number(args[0]);
     const rep = memReports.find(r => r.id === id);
-    if (rep) rep.confirmations += 1;
+    if (rep) {
+      rep.confirmations += 1;
+      persistMemStore();
+    }
     return [{ affectedRows: rep ? 1 : 0 }];
   }
 
@@ -329,6 +369,7 @@ async function memQuery(sql, args = []) {
       rep.after_image_url = after_image_url;
       rep.resolution_notes = resolution_notes;
       rep.resolved_at = new Date();
+      persistMemStore();
     }
     return [{ affectedRows: rep ? 1 : 0 }];
   }
@@ -344,6 +385,7 @@ async function memQuery(sql, args = []) {
         rep.reopen_count = (rep.reopen_count || 0) + 1;
         rep.citizen_feedback = feedback;
         rep.resolution_notes = (rep.resolution_notes || '') + disputeAudit;
+        persistMemStore();
       }
       return [{ affectedRows: rep ? 1 : 0 }];
     } else {
@@ -352,6 +394,7 @@ async function memQuery(sql, args = []) {
       if (rep) {
         rep.citizen_verified = 'Confirmed';
         rep.citizen_feedback = feedback;
+        persistMemStore();
       }
       return [{ affectedRows: rep ? 1 : 0 }];
     }
@@ -364,6 +407,7 @@ async function memQuery(sql, args = []) {
     if (rep) {
       rep.status = status;
       rep.resolution_notes = (rep.resolution_notes ? rep.resolution_notes + '\n' : '') + updatedNotes;
+      persistMemStore();
     }
     return [{ affectedRows: rep ? 1 : 0 }];
   }
@@ -463,7 +507,18 @@ const pool = {
   async query(sql, args) {
     if (isMySQLConnected && rawPool) {
       try {
-        return await rawPool.query(sql, args);
+        const res = await rawPool.query(sql, args);
+        const trimmed = (typeof sql === 'string' ? sql.trim().toUpperCase() : '');
+        if (trimmed.startsWith('INSERT') || trimmed.startsWith('UPDATE') || trimmed.startsWith('DELETE')) {
+          try {
+            await memQuery(sql, args);
+            if (trimmed.startsWith('INSERT') && res && res[0] && res[0].insertId && memReports.length > 0) {
+              memReports[0].id = res[0].insertId;
+              persistMemStore();
+            }
+          } catch (_e) {}
+        }
+        return res;
       } catch (err) {
         console.warn('MySQL query error, using local store:', err.message);
         return memQuery(sql, args);
@@ -471,6 +526,7 @@ const pool = {
     }
     return memQuery(sql, args);
   },
+  memQuery,
   async getConnection() {
     if (isMySQLConnected && rawPool) {
       return rawPool.getConnection();

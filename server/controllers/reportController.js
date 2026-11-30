@@ -406,8 +406,12 @@ async function updateReportStatus(req, res, next) {
   }
 
   try {
-    const [reports] = await pool.query('SELECT * FROM reports WHERE id = ?', [id]);
-    if (!reports.length) return res.status(404).json({ success: false, message: 'Report not found.' });
+    let [reports] = await pool.query('SELECT * FROM reports WHERE id = ?', [id]);
+    if ((!reports || !reports.length) && typeof pool.memQuery === 'function') {
+      const fb = await pool.memQuery('SELECT * FROM reports WHERE id = ?', [id]);
+      if (fb && fb[0] && fb[0].length) reports = fb[0];
+    }
+    if (!reports || !reports.length) return res.status(404).json({ success: false, message: 'Report not found.' });
     if (reports[0].status === 'Resolved') {
       return res.status(400).json({ success: false, message: 'Resolved grievances cannot be modified.' });
     }
@@ -426,11 +430,15 @@ async function updateReportStatus(req, res, next) {
       [status, updatedNotes, id]
     );
 
-    const [updated] = await pool.query('SELECT * FROM reports WHERE id = ?', [id]);
+    let [updated] = await pool.query('SELECT * FROM reports WHERE id = ?', [id]);
+    if ((!updated || !updated.length) && typeof pool.memQuery === 'function') {
+      const fb = await pool.memQuery('SELECT * FROM reports WHERE id = ?', [id]);
+      if (fb && fb[0] && fb[0].length) updated = fb[0];
+    }
     res.json({
       success: true,
       message: `Status updated to ${status} by ${officer ? officer.name : 'Officer'}.`,
-      data: updated[0]
+      data: updated ? updated[0] : reports[0]
     });
   } catch (err) {
     next(err);
@@ -445,8 +453,12 @@ async function resolveReport(req, res, next) {
   const id = parseInt(req.params.id, 10);
 
   try {
-    const [reports] = await pool.query('SELECT id, status FROM reports WHERE id = ?', [id]);
-    if (!reports.length) return res.status(404).json({ success: false, message: 'Report not found.' });
+    let [reports] = await pool.query('SELECT id, status, resolution_notes FROM reports WHERE id = ?', [id]);
+    if ((!reports || !reports.length) && typeof pool.memQuery === 'function') {
+      const fb = await pool.memQuery('SELECT * FROM reports WHERE id = ?', [id]);
+      if (fb && fb[0] && fb[0].length) reports = fb[0];
+    }
+    if (!reports || !reports.length) return res.status(404).json({ success: false, message: 'Report not found.' });
     if (reports[0].status === 'Resolved') {
       return res.status(400).json({ success: false, message: 'Report is already resolved.' });
     }
@@ -459,7 +471,10 @@ async function resolveReport(req, res, next) {
     const officerAudit = officer
       ? `\n[Verified Resolution by: ${officer.name} (${officer.id}), ${officer.designation} (${officer.level_name || 'District Level'})]`
       : '';
-    const finalNotes = (resolution_notes ? resolution_notes + officerAudit : officerAudit.trim()) || null;
+
+    const existingNotes = reports[0].resolution_notes ? (reports[0].resolution_notes.trim() + '\n') : '';
+    const resolutionText = resolution_notes ? String(resolution_notes).trim() : '';
+    const finalNotes = (existingNotes + (resolutionText ? resolutionText + officerAudit : officerAudit.trim())).trim() || null;
 
     await pool.query(
       `UPDATE reports
@@ -471,8 +486,12 @@ async function resolveReport(req, res, next) {
       [saveUploadedFile(req.file), finalNotes, id]
     );
 
-    const [updated] = await pool.query('SELECT * FROM reports WHERE id = ?', [id]);
-    res.json({ success: true, data: updated[0] });
+    let [updated] = await pool.query('SELECT * FROM reports WHERE id = ?', [id]);
+    if ((!updated || !updated.length) && typeof pool.memQuery === 'function') {
+      const fb = await pool.memQuery('SELECT * FROM reports WHERE id = ?', [id]);
+      if (fb && fb[0] && fb[0].length) updated = fb[0];
+    }
+    res.json({ success: true, data: updated ? updated[0] : reports[0] });
   } catch (err) {
     next(err);
   }
@@ -554,6 +573,70 @@ async function getReportById(req, res, next) {
 }
 
 /**
+ * Helper to parse officer level-wise audit trail from resolution_notes
+ */
+function parseOfficerAuditNotes(notes = '') {
+  const result = {
+    dispatchOfficer: null,
+    resolveOfficer: null,
+    disputes: [],
+    customNotes: [],
+  };
+  if (!notes) return result;
+
+  const lines = String(notes).split('\n');
+  for (const line of lines) {
+    const trimmed = line.trim();
+    if (!trimmed) continue;
+
+    if (trimmed.includes('— Field Squad Dispatched') || trimmed.includes('Field Squad Dispatched')) {
+      const clean = trimmed.replace(/^\[|\]$/g, '');
+      const levelMatch = clean.match(/Level\s*(\d)/i);
+      const lvl = levelMatch ? parseInt(levelMatch[1], 10) : 1;
+      const colonIdx = clean.indexOf(':');
+      const content = colonIdx !== -1 ? clean.slice(colonIdx + 1).trim() : clean;
+      const idMatch = content.match(/\(([A-Z0-9_-]+)\)/);
+      const officerId = idMatch ? idMatch[1] : '';
+      const namePart = idMatch ? content.slice(0, idMatch.index).trim() : content.split(',')[0].trim();
+      const afterId = idMatch ? content.slice(idMatch.index + idMatch[0].length).replace(/^,\s*/, '').replace(/—.*$/, '').trim() : '';
+
+      result.dispatchOfficer = {
+        raw: trimmed,
+        level: lvl,
+        level_name: lvl === 1 ? 'Level 1 — Ward Inspector' : (lvl === 2 ? 'Level 2 — Taluka Officer' : 'Level 3 — Authority'),
+        name: namePart,
+        id: officerId,
+        designation: afterId || (lvl === 1 ? 'Ward Field Inspector (L1)' : 'Taluka Executive Officer (L2)')
+      };
+    } else if (trimmed.includes('Verified Resolution by:') || trimmed.includes('Verified Resolution')) {
+      const clean = trimmed.replace(/^\[|\]$/g, '');
+      const byMatch = clean.match(/Verified Resolution by:\s*(.*)/i);
+      const content = byMatch ? byMatch[1].trim() : clean;
+      const levelMatch = content.match(/Level\s*(\d)/i);
+      const lvl = levelMatch ? parseInt(levelMatch[1], 10) : 3;
+      const idMatch = content.match(/\(([A-Z0-9_-]+)\)/);
+      const officerId = idMatch ? idMatch[1] : '';
+      const namePart = idMatch ? content.slice(0, idMatch.index).trim() : content.split(',')[0].trim();
+      const afterId = idMatch ? content.slice(idMatch.index + idMatch[0].length).replace(/^,\s*/, '').replace(/\(Level[^)]*\)\s*$/, '').trim() : '';
+
+      result.resolveOfficer = {
+        raw: trimmed,
+        level: lvl,
+        level_name: lvl === 1 ? 'Level 1 — Ward Inspector' : (lvl === 2 ? 'Level 2 — Taluka Officer' : 'Level 3 — District Commissioner'),
+        name: namePart,
+        id: officerId,
+        designation: afterId || 'District Environmental Commissioner (L3)'
+      };
+    } else if (trimmed.includes('CITIZEN AUDIT DISPUTE')) {
+      result.disputes.push(trimmed);
+    } else {
+      result.customNotes.push(trimmed);
+    }
+  }
+  return result;
+}
+
+/**
  * GET /api/reports/track/:ticketNumber
  * Looks up a ticket by ticket_number, numeric ID, or phone number and generates tracking timeline.
  */
@@ -564,15 +647,25 @@ async function trackTicket(req, res, next) {
       return res.status(400).json({ success: false, message: 'Ticket number, ID, or Phone is required.' });
     }
 
-    const numId = parseInt(queryStr, 10);
-    const [rows] = await pool.query(
+    const cleanQuery = queryStr.replace(/^#/, '').trim();
+    const numId = parseInt(cleanQuery, 10);
+    let [rows] = await pool.query(
       `SELECT * FROM reports
        WHERE ticket_number = ?
+          OR ticket_number = ?
           OR id = ?
           OR complainant_contact = ?
        ORDER BY created_at DESC`,
-      [queryStr, isNaN(numId) ? -1 : numId, queryStr]
+      [cleanQuery, queryStr, isNaN(numId) ? -1 : numId, cleanQuery]
     );
+
+    if ((!rows || !rows.length) && typeof pool.memQuery === 'function') {
+      const fb = await pool.memQuery(
+        `SELECT * FROM reports WHERE ticket_number = ? OR id = ? OR complainant_contact = ?`,
+        [cleanQuery, isNaN(numId) ? -1 : numId, cleanQuery]
+      );
+      if (fb && fb[0] && fb[0].length) rows = fb[0];
+    }
 
     if (!rows || !rows.length) {
       return res.status(404).json({
@@ -582,6 +675,45 @@ async function trackTicket(req, res, next) {
     }
 
     const report = rows[0];
+    const audits = parseOfficerAuditNotes(report.resolution_notes);
+
+    // Step 3: Field Inspection & Action details
+    let step3Title = 'Level 1 & 2: Field Squad Inspection & Action';
+    let step3Desc = `Designated Ward Officer (L1) & Taluka Squad (L2) dispatched for dust suppression, fire containment, or waste clearance in ${report.ward}.`;
+    let step3OfficerLevel = null;
+    let step3OfficerBadge = null;
+
+    if (audits.dispatchOfficer) {
+      step3OfficerLevel = audits.dispatchOfficer.level;
+      step3OfficerBadge = audits.dispatchOfficer.level_name;
+      step3Title = `${audits.dispatchOfficer.level_name}: Squad Dispatched`;
+      step3Desc = `Field mitigation squad mobilized by ${audits.dispatchOfficer.name} (${audits.dispatchOfficer.designation}) in ${report.ward}.`;
+    } else if (report.status === 'In Progress' || report.status === 'Resolved') {
+      step3Title = 'Level 1 / 2: Field Mitigation Squad Active';
+      step3Desc = `Municipal squad mobilized on-site for immediate containment and clearance in ${report.ward}.`;
+      step3OfficerLevel = 1;
+      step3OfficerBadge = 'Level 1 — Ward Squad Active';
+    }
+
+    // Step 4: Issue Resolved & Audited details
+    let step4Title = 'Level 3: District Audit & Certified Resolution';
+    let step4Desc = report.status === 'Resolved'
+      ? (report.resolution_notes || 'Cleaned up and verified with timestamped photographic proof and district supervisor sign-off.')
+      : 'Pending physical cleanup and Level 3 supervisor verification.';
+    let step4OfficerLevel = null;
+    let step4OfficerBadge = null;
+
+    if (report.status === 'Resolved') {
+      if (audits.resolveOfficer) {
+        step4OfficerLevel = audits.resolveOfficer.level;
+        step4OfficerBadge = audits.resolveOfficer.level_name;
+        step4Title = `${audits.resolveOfficer.level_name}: Certified Resolution`;
+        step4Desc = `Cleaned up and officially certified by ${audits.resolveOfficer.name} (${audits.resolveOfficer.designation}). Photographic evidence verified.`;
+      } else {
+        step4OfficerLevel = 3;
+        step4OfficerBadge = 'Level 3 — Certified';
+      }
+    }
 
     // Compute progress timeline milestones with official administrative hierarchy
     const timeline = [
@@ -603,21 +735,23 @@ async function trackTicket(req, res, next) {
       },
       {
         step: 3,
-        title: 'Level 1 & 2: Field Squad Inspection & Action',
-        description: `Designated Ward Officer (L1) & Taluka Squad (L2) dispatched for dust suppression, fire containment, or waste clearance in ${report.ward}.`,
+        title: step3Title,
+        description: step3Desc,
         timestamp: report.status === 'In Progress' || report.status === 'Resolved' ? report.created_at : null,
         completed: report.status === 'In Progress' || report.status === 'Resolved',
-        current: report.status === 'In Progress'
+        current: report.status === 'In Progress',
+        officer_level: step3OfficerLevel,
+        officer_badge_text: step3OfficerBadge
       },
       {
         step: 4,
-        title: 'Level 3: District Audit & Certified Resolution',
-        description: report.status === 'Resolved'
-          ? (report.resolution_notes || 'Cleaned up and verified with timestamped photographic proof and district supervisor sign-off.')
-          : 'Pending physical cleanup and Level 3 supervisor verification.',
+        title: step4Title,
+        description: step4Desc,
         timestamp: report.resolved_at || null,
         completed: report.status === 'Resolved',
-        current: report.status === 'Resolved'
+        current: report.status === 'Resolved',
+        officer_level: step4OfficerLevel,
+        officer_badge_text: step4OfficerBadge
       }
     ];
 
@@ -625,7 +759,8 @@ async function trackTicket(req, res, next) {
       success: true,
       ticket_number: report.ticket_number,
       data: report,
-      timeline
+      timeline,
+      audits
     });
   } catch (err) {
     next(err);
