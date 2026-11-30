@@ -197,10 +197,8 @@
 
   /** POST /auth/logout */
   function logoutAuthority() {
-    return request('/auth/logout', { method: 'POST' })
-      .finally(function () {
-        clearOfficerSession();
-      });
+    clearOfficerSession();
+    return request('/auth/logout', { method: 'POST' }).catch(function () {});
   }
 
   // ── Browser fingerprint (simple, deterministic, privacy-safe) ─────────────

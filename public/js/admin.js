@@ -27,14 +27,20 @@
 
     if (isAuth) {
       var officer = EcoAPI.getOfficer() || { name: 'Authorized Officer', id: 'TALUKA-7041', department: 'Sanitation Dept', level: 2, level_name: 'Level 2 — Taluka Officer' };
-      if (loginGate) loginGate.style.display = 'none';
-      if (dashContent) dashContent.removeAttribute('hidden');
+      if (loginGate) {
+        loginGate.style.display = 'none';
+        loginGate.setAttribute('hidden', '');
+      }
+      if (dashContent) {
+        dashContent.style.display = 'block';
+        dashContent.removeAttribute('hidden');
+      }
 
       if (el('officerNameDisplay')) {
         el('officerNameDisplay').textContent = (officer.name || 'Officer');
       }
       if (el('officerLevelBadgeDisplay')) {
-        var lvl = officer.level || 2;
+        var lvl = parseInt(officer.level, 10) || 2;
         el('officerLevelBadgeDisplay').className = 'officer-level-badge officer-level-badge--l' + lvl;
         el('officerLevelBadgeDisplay').textContent = officer.level_name || ('Level ' + lvl + ' Officer');
       }
@@ -44,8 +50,16 @@
       }
       loadReports();
     } else {
-      if (loginGate) loginGate.style.display = 'flex';
-      if (dashContent) dashContent.setAttribute('hidden', '');
+      if (loginGate) {
+        loginGate.style.display = 'flex';
+        loginGate.removeAttribute('hidden');
+      }
+      if (dashContent) {
+        dashContent.style.display = 'none';
+        dashContent.setAttribute('hidden', '');
+      }
+      if (el('authPassword')) el('authPassword').value = '';
+      window.scrollTo({ top: 0, behavior: 'instant' });
     }
   }
 
@@ -124,10 +138,15 @@
     }
 
     if (logoutBtn) {
-      logoutBtn.addEventListener('click', function () {
+      logoutBtn.addEventListener('click', function (e) {
+        if (e) {
+          e.preventDefault();
+          e.stopPropagation();
+        }
+        EcoAPI.clearOfficerSession();
+        updateAuthUI();
         EcoAPI.logoutAuthority();
         EcoAPI.showToast('Officer session signed out.', 'info', 2500);
-        updateAuthUI();
       });
     }
   }
@@ -148,9 +167,7 @@
     }
 
     var officer = EcoAPI.getOfficer() || { level: 2 };
-    var isL1 = officer.level === 1;
-    var isL2 = officer.level === 2;
-    var isL3 = officer.level === 3;
+    var lvl = parseInt(officer.level, 10) || 2;
 
     tbody.innerHTML = reports.map(function (r) {
       var sev  = severity(r);
@@ -164,13 +181,14 @@
         actionBtns = '<span style="color:var(--emerald-d);font-size:12px;font-weight:700;">✓ Audited & Closed</span>';
       } else if (r.status === 'Reported') {
         actionBtns = '<div style="display:flex;gap:6px;flex-wrap:wrap;">' +
-          '<button class="btn btn--secondary btn--sm dispatch-btn" data-id="' + r.id + '" title="Dispatch Ward Field Squad (Level 1/2)">🚚 Dispatch Squad</button>' +
-          (isL2 || isL3 ? '<button class="btn btn--emerald btn--sm resolve-btn" data-id="' + r.id + '">Resolve</button>' : '') +
+          '<button class="btn btn--secondary btn--sm dispatch-btn" data-id="' + r.id + '" title="Dispatch Ward Field Squad">🚚 Dispatch Squad</button>' +
+          '<button class="btn btn--emerald btn--sm resolve-btn" data-id="' + r.id + '" title="Upload Cleanup Photo & Mark Resolved">✅ Resolve & Audit</button>' +
           '</div>';
       } else if (r.status === 'In Progress') {
-        actionBtns = (isL2 || isL3)
-          ? '<button class="btn btn--emerald btn--sm resolve-btn" data-id="' + r.id + '">✅ Final Resolve & Audit</button>'
-          : '<span style="color:var(--amber-d);font-size:12px;font-weight:600;">🚚 In Field Action</span>';
+        actionBtns = '<div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;">' +
+          '<button class="btn btn--emerald btn--sm resolve-btn" data-id="' + r.id + '" title="Upload Cleanup Photo & Mark Resolved">✅ Final Resolve & Audit</button>' +
+          '<span style="color:var(--amber-d);font-size:11px;font-weight:600;">🚚 In Field</span>' +
+          '</div>';
       }
 
       var statusBadge = '<span class="status-badge status-badge--' + statusCls + '">' + EcoAPI.escHtml(r.status) + '</span>';
@@ -271,11 +289,16 @@
     afterFile       = null;
 
     // Reset modal state
-    el('afterPhotoInput').value = '';
-    el('afterPreviewImg').setAttribute('hidden', '');
-    el('afterDropzoneInner').style.display = '';
-    el('resolutionNotes').value = '';
-    el('modalFeedback').setAttribute('hidden', '');
+    if (el('afterPhotoInput')) el('afterPhotoInput').value = '';
+    if (el('afterPreviewImg')) el('afterPreviewImg').setAttribute('hidden', '');
+    if (el('afterDropzoneInner')) el('afterDropzoneInner').style.display = '';
+    if (el('resolutionNotes')) el('resolutionNotes').value = '';
+    if (el('modalFeedback')) el('modalFeedback').setAttribute('hidden', '');
+    var submitBtn = el('submitResolveBtn');
+    if (submitBtn) {
+      submitBtn.disabled = false;
+      submitBtn.classList.remove('btn--loading');
+    }
 
     // Populate info block
     var report = allReports.find(function (r) { return r.id === id; });
@@ -318,9 +341,12 @@
     var afterPreview  = el('afterPreviewImg');
     var afterInner    = el('afterDropzoneInner');
 
-    if (!afterDropzone) return;
+    if (!afterDropzone || !afterInput) return;
 
-    afterDropzone.addEventListener('click', function () { afterInput.click(); });
+    afterDropzone.addEventListener('click', function (e) {
+      if (e.target === afterInput) return;
+      afterInput.click();
+    });
     afterDropzone.addEventListener('keydown', function (e) {
       if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); afterInput.click(); }
     });
@@ -444,12 +470,20 @@
     setupSortableHeaders();
   }
 
-  // ── Activate on view switch ───────────────────────────────────────────────
+  // ── Activate on view switch & page load ─────────────────────────────────
   document.addEventListener('viewActivated', function (e) {
     if (e.detail === 'admin') {
       init();
       updateAuthUI();
     }
   });
+
+  if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', function () {
+      init();
+    });
+  } else {
+    init();
+  }
 
 }(window));
