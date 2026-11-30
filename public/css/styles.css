@@ -497,7 +497,8 @@ body {
 .dropzone:hover, .dropzone.dragover {
   border-color: var(--emerald); background: rgba(16,185,129,.04);
 }
-.dropzone__inner { text-align: center; padding: 24px 20px; color: var(--slate-500); }
+.dropzone__inner { text-align: center; padding: 24px 20px; color: var(--slate-500); cursor: pointer; }
+.dropzone__inner * { pointer-events: none; }
 .dropzone__icon  { stroke: var(--slate-300); margin: 0 auto 12px; display: block; }
 .dropzone__title { font-size: 14px; font-weight: 600; color: var(--slate-700); margin-bottom: 4px; }
 .dropzone__hint  { font-size: 12px; }

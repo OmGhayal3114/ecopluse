@@ -18,6 +18,15 @@
   var photoFile       = null;
   var initialized     = false;
 
+  // ── Core DOM & Coordinate Helpers ────────────────────────────────────────
+  function el(id) { return document.getElementById(id); }
+
+  function setCoords(lat, lng) {
+    if (el('reportLat')) el('reportLat').value = lat.toFixed(7);
+    if (el('reportLng')) el('reportLng').value = lng.toFixed(7);
+    if (el('locationCoordsDisplay')) el('locationCoordsDisplay').textContent = lat.toFixed(5) + ', ' + lng.toFixed(5);
+  }
+
   // ── Pan-India Administrative Reference (All 28 States & 8 UTs) ───────────
   var PAN_INDIA_LOCATIONS = {
     'Andhra Pradesh': ['Visakhapatnam', 'Vijayawada (NTR)', 'Guntur', 'Tirupati', 'Kurnool', 'Nellore', 'Kakinada', 'Anantapur', 'Kadapa', 'Rajamahendravaram', 'Eluru', 'Srikakulam', 'Chittoor'],
@@ -216,6 +225,7 @@
 
     // Click to open file picker
     dropzone.addEventListener('click', function (e) {
+      if (e.target === photoInput) return;
       if (e.target === clearBtn || (clearBtn && clearBtn.contains(e.target))) return;
       photoInput.click();
     });
