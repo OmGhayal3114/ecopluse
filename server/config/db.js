@@ -20,35 +20,69 @@ let isMySQLConnected = false;
 let rawPool = null;
 
 try {
-  rawPool = mysql.createPool({
-    host:               process.env.DB_HOST     || 'localhost',
-    user:               process.env.DB_USER     || 'root',
-    password:           process.env.DB_PASSWORD || '',
-    database:           process.env.DB_NAME     || 'ecopulse',
-    port:               parseInt(process.env.DB_PORT || '3306', 10),
-    waitForConnections: true,
-    connectionLimit:    10,
-    queueLimit:         0,
-    timezone:           '+05:30',
-    charset:            'utf8mb4',
-    decimalNumbers:     true,
-  });
+  const dbUrl = process.env.TIDB_DATABASE_URL || process.env.DATABASE_URL;
+  const isTiDB = Boolean(
+    dbUrl ||
+    (process.env.DB_HOST && process.env.DB_HOST.includes('tidb')) ||
+    process.env.DB_PORT === '4000' ||
+    process.env.DB_SSL === 'true' ||
+    process.env.TIDB_ENABLE_SSL === 'true'
+  );
+
+  let poolConfig;
+
+  if (dbUrl) {
+    poolConfig = {
+      uri: dbUrl,
+      waitForConnections: true,
+      connectionLimit: 10,
+      queueLimit: 0,
+      ssl: {
+        minVersion: 'TLSv1.2',
+        rejectUnauthorized: true,
+      },
+    };
+  } else {
+    poolConfig = {
+      host:               process.env.DB_HOST     || 'localhost',
+      user:               process.env.DB_USER     || 'root',
+      password:           process.env.DB_PASSWORD || '',
+      database:           process.env.DB_NAME     || 'ecopulse',
+      port:               parseInt(process.env.DB_PORT || (isTiDB ? '4000' : '3306'), 10),
+      waitForConnections: true,
+      connectionLimit:    10,
+      queueLimit:         0,
+      timezone:           '+05:30',
+      charset:            'utf8mb4',
+      decimalNumbers:     true,
+    };
+
+    if (isTiDB) {
+      poolConfig.ssl = {
+        minVersion: 'TLSv1.2',
+        rejectUnauthorized: true,
+      };
+    }
+  }
+
+  rawPool = mysql.createPool(poolConfig);
 
   rawPool.getConnection()
     .then(conn => {
       isMySQLConnected = true;
-      console.log('✅ [DB] Connected to MySQL database successfully.');
+      const targetType = isTiDB ? 'TiDB Serverless / Cloud' : 'MySQL';
+      console.log(`✅ [DB] Connected to ${targetType} database successfully.`);
       conn.release();
     })
     .catch(err => {
       isMySQLConnected = false;
-      console.warn('⚠️  [DB] MySQL not reachable on localhost:3306 (' + err.message + ').');
+      console.warn(`⚠️  [DB] Database not reachable (${err.message}).`);
       console.log('    ⚡ Seamlessly running with in-memory persistence pre-seeded with 20 hotspots.');
-      console.log('    ℹ️  To use MySQL: start MySQL server, run server/schema.sql, and restart.');
+      console.log('    ℹ️  To connect TiDB: Set TIDB_DATABASE_URL or DB_HOST, DB_USER, DB_PASSWORD, DB_PORT=4000.');
     });
 } catch (err) {
   isMySQLConnected = false;
-  console.warn('⚠️  [DB] Could not initialize MySQL pool: ' + err.message);
+  console.warn('⚠️  [DB] Could not initialize database pool: ' + err.message);
 }
 
 // ── In-Memory / File Fallback Store ──────────────────────────────────────────

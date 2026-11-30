@@ -89,6 +89,23 @@ DB_NAME=ecopulse
 GEMINI_API_KEY=your_gemini_api_key_here   # optional — heuristic fallback if absent
 ```
 
+### ⚡ Using TiDB Serverless Cloud (Free Cloud MySQL)
+EcoPulse has native zero-config support for **TiDB Serverless Cloud** (100% MySQL-compatible, SSL/TLS enabled, 5GB free):
+1. Sign up for free at **[https://tidbcloud.com](https://tidbcloud.com)** and create a Serverless cluster.
+2. In the TiDB Cloud web console, open the **SQL Editor** and execute `server/schema.sql`.
+3. In your `.env` (or cloud host environment variables on Render/Railway), set:
+```env
+DB_HOST=gateway01.ap-southeast-1.prod.aws.tidbcloud.com
+DB_PORT=4000
+DB_USER=your_cluster_prefix.root
+DB_PASSWORD=your_tidb_password
+DB_NAME=ecopulse
+DB_SSL=true
+```
+*(Or simply provide the full connection URL: `TIDB_DATABASE_URL=mysql://[user]:[password]@[host]:4000/ecopulse?ssl={"rejectUnauthorized":true}`)*
+
+---
+
 ### 4 — Create the database & schema
 
 ```bash
