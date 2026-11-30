@@ -1,26 +1,19 @@
 // server/middleware/upload.js
-// Multer disk storage + EXIF extraction via exifr
+// Multer memory storage + EXIF extraction via exifr
+// Supports local filesystem and serverless read-only environments (e.g. Vercel)
 
 'use strict';
 
-const multer  = require('multer');
-const path    = require('path');
-const fs      = require('fs');
-const exifr   = require('exifr');
+const multer = require('multer');
+const path   = require('path');
+const fs     = require('fs');
+const exifr  = require('exifr');
 
-// ── Storage destination ──────────────────────────────────────────────────────
 const UPLOADS_DIR = path.join(__dirname, '../../uploads');
-if (!fs.existsSync(UPLOADS_DIR)) fs.mkdirSync(UPLOADS_DIR, { recursive: true });
 
-const storage = multer.diskStorage({
-  destination: (_req, _file, cb) => cb(null, UPLOADS_DIR),
-  filename:    (_req, file, cb) => {
-    const unique = `${Date.now()}-${Math.round(Math.random() * 1e6)}`;
-    cb(null, `${unique}${path.extname(file.originalname)}`);
-  },
-});
+// Use memoryStorage so uploads work seamlessly on read-only environments (Vercel)
+const storage = multer.memoryStorage();
 
-// ── File filter: images only ─────────────────────────────────────────────────
 const fileFilter = (_req, file, cb) => {
   const allowed = /jpeg|jpg|png|gif|webp/i;
   const extOk   = allowed.test(path.extname(file.originalname));
@@ -38,21 +31,55 @@ const upload = multer({
   limits: { fileSize: 10 * 1024 * 1024 }, // 10 MB
 });
 
-// ── EXIF extraction helper ───────────────────────────────────────────────────
 /**
- * Attempts to read GPS + DateTimeOriginal from an uploaded file.
+ * Persists an uploaded file.
+ * In environments with a writable disk, writes to /uploads/<filename>.
+ * In read-only serverless environments (e.g. Vercel /var/task), returns a base64 data URI
+ * that gets stored directly in TiDB Cloud (LONGTEXT column).
+ */
+function saveUploadedFile(file) {
+  if (!file) return null;
+  const unique = `${Date.now()}-${Math.round(Math.random() * 1e6)}`;
+  const ext = path.extname(file.originalname) || '.jpg';
+  const filename = `${unique}${ext}`;
+
+  // If already a disk file
+  if (file.path && fs.existsSync(file.path)) {
+    return `/uploads/${file.filename || filename}`;
+  }
+
+  // Attempt local disk write
+  try {
+    if (!fs.existsSync(UPLOADS_DIR)) {
+      fs.mkdirSync(UPLOADS_DIR, { recursive: true });
+    }
+    const targetPath = path.join(UPLOADS_DIR, filename);
+    fs.writeFileSync(targetPath, file.buffer);
+    return `/uploads/${filename}`;
+  } catch (_e) {
+    // Fallback for Vercel / Lambda read-only filesystems (EROFS):
+    // Produce a base64 data URI so images are stored permanently in TiDB Cloud
+    const mime = file.mimetype || 'image/jpeg';
+    return `data:${mime};base64,${file.buffer.toString('base64')}`;
+  }
+}
+
+/**
+ * Attempts to read GPS + DateTimeOriginal from an uploaded file (buffer or filePath).
  * Returns { exif_verified, exif_timestamp, exif_lat, exif_lng } or nulls on failure.
  */
-async function extractExif(filePath) {
+async function extractExif(source) {
   try {
-    const exif = await exifr.parse(filePath, {
+    if (!source) return { exif_verified: false, exif_timestamp: null, exif_lat: null, exif_lng: null };
+
+    const exif = await exifr.parse(source, {
       pick: ['GPSLatitude', 'GPSLongitude', 'DateTimeOriginal', 'GPS'],
       gps:  true,
     });
 
     if (!exif) return { exif_verified: false, exif_timestamp: null, exif_lat: null, exif_lng: null };
 
-    const gps = await exifr.gps(filePath).catch(() => null);
+    const gps = await exifr.gps(source).catch(() => null);
     const lat  = gps ? gps.latitude  : null;
     const lng  = gps ? gps.longitude : null;
     const dt   = exif.DateTimeOriginal ? new Date(exif.DateTimeOriginal) : null;
@@ -68,4 +95,4 @@ async function extractExif(filePath) {
   }
 }
 
-module.exports = { upload, extractExif };
+module.exports = { upload, saveUploadedFile, extractExif };

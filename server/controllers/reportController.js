@@ -6,7 +6,7 @@
 const path  = require('path');
 const fetch = require('node-fetch');
 const pool  = require('../config/db');
-const { extractExif } = require('../middleware/upload');
+const { extractExif, saveUploadedFile } = require('../middleware/upload');
 
 // ── Helpers ──────────────────────────────────────────────────────────────────
 
@@ -174,15 +174,16 @@ async function createReport(req, res, next) {
 
     const lat  = parseFloat(latitude);
     const lng  = parseFloat(longitude);
-    const filePath = req.file.path;
+    const imageSource = req.file.buffer || req.file.path;
 
     // Extract EXIF metadata
-    const { exif_verified, exif_timestamp } = await extractExif(filePath);
+    const { exif_verified, exif_timestamp } = await extractExif(imageSource);
 
     // Fetch live AQI (non-blocking, falls back to null)
     const aqi_reading = await fetchAQI(lat, lng);
 
     const ticket_number = generateTicketNumber(district, category);
+    const storedImageUrl = saveUploadedFile(req.file);
 
     // Insert report
     const [result] = await pool.query(
@@ -201,7 +202,7 @@ async function createReport(req, res, next) {
         complainant_name || 'Anonymous Citizen',
         complainant_contact || '',
         lat, lng,
-        imageUrl(req.file.filename),
+        storedImageUrl,
         exif_verified,
         exif_timestamp,
         aqi_reading,
@@ -241,7 +242,7 @@ async function analyzeImage(req, res, next) {
         const genAI = new GoogleGenerativeAI(apiKey);
         const model = genAI.getGenerativeModel({ model: 'gemini-1.5-flash' });
 
-        const imageData = fs.readFileSync(req.file.path);
+        const imageData = req.file.buffer || (req.file.path && fs.readFileSync(req.file.path));
         const base64    = imageData.toString('base64');
         const mimeType  = req.file.mimetype || 'image/jpeg';
 
@@ -343,7 +344,7 @@ async function resolveReport(req, res, next) {
            resolution_notes  = ?,
            resolved_at       = NOW()
        WHERE id = ?`,
-      [imageUrl(req.file.filename), finalNotes, id]
+      [saveUploadedFile(req.file), finalNotes, id]
     );
 
     const [updated] = await pool.query('SELECT * FROM reports WHERE id = ?', [id]);

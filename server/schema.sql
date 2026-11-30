@@ -28,8 +28,8 @@ CREATE TABLE IF NOT EXISTS reports (
   complainant_contact VARCHAR(20) NULL        DEFAULT NULL,
   latitude          DECIMAL(10,8) NOT NULL,
   longitude         DECIMAL(11,8) NOT NULL,
-  before_image_url  VARCHAR(500) NOT NULL,
-  after_image_url   VARCHAR(500) NULL        DEFAULT NULL,
+  before_image_url  LONGTEXT     NOT NULL,
+  after_image_url   LONGTEXT     NULL        DEFAULT NULL,
   status            ENUM(
                       'Reported',
                       'In Progress',
