@@ -267,6 +267,9 @@
     // Category pill
     var activePill = document.querySelector('#categoryFilters .pill.active');
     if (activePill && activePill.dataset.cat !== 'all') params.category = activePill.dataset.cat;
+    // State filter (Pan-India)
+    var sf = document.getElementById('mapStateFilter');
+    if (sf && sf.value) params.state = sf.value;
     // Time filter
     var tf = document.getElementById('timeFilter');
     if (tf && tf.value) params.timeframe = tf.value;
@@ -291,6 +294,13 @@
         allReports = res.data || [];
         // Filter by status client-side (server supports single status only)
         var filtered = allReports.filter(function (r) { return checked.indexOf(r.status) !== -1; });
+
+        // Filter by state if selected
+        if (params.state) {
+          filtered = filtered.filter(function (r) {
+            return (r.state || '').toLowerCase() === params.state.toLowerCase();
+          });
+        }
 
         updateKPIs(filtered);
         populateHotspotList(filtered);
@@ -359,6 +369,8 @@
       document.querySelectorAll('#categoryFilters .pill').forEach(function (p) { p.classList.remove('active'); });
       document.querySelector('#categoryFilters .pill--all').classList.add('active');
       document.querySelectorAll('#statusFilters input').forEach(function (cb) { cb.checked = true; });
+      var sf = document.getElementById('mapStateFilter');
+      if (sf) sf.value = '';
       document.getElementById('timeFilter').value = '';
       loadReports();
     });

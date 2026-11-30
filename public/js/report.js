@@ -18,6 +18,46 @@
   var photoFile       = null;
   var initialized     = false;
 
+  // ── Pan-India Administrative Reference (All 28 States & 8 UTs) ───────────
+  var PAN_INDIA_LOCATIONS = {
+    'Andhra Pradesh': ['Visakhapatnam', 'Vijayawada (NTR)', 'Guntur', 'Tirupati', 'Kurnool', 'Nellore', 'Kakinada', 'Anantapur', 'Kadapa', 'Rajamahendravaram', 'Eluru', 'Srikakulam', 'Chittoor'],
+    'Arunachal Pradesh': ['Itanagar (Papum Pare)', 'Tawang', 'East Siang (Pasighat)', 'West Kameng', 'Changlang', 'Lower Subansiri'],
+    'Assam': ['Guwahati (Kamrup Metro)', 'Dibrugarh', 'Silchar (Cachar)', 'Jorhat', 'Tezpur (Sonitpur)', 'Nagaon', 'Tinsukia', 'Bongaigaon', 'Barpeta', 'Kamrup Rural'],
+    'Bihar': ['Patna', 'Gaya', 'Muzaffarpur', 'Bhagalpur', 'Darbhanga', 'Purnia', 'Nalanda (Bihar Sharif)', 'Begusarai', 'Munger', 'Samastipur', 'Rohtas', 'Vaishali', 'Saran (Chhapra)'],
+    'Chhattisgarh': ['Raipur', 'Bhilai (Durg)', 'Bilaspur', 'Korba', 'Rajnandgaon', 'Jagdalpur (Bastar)', 'Raigarh', 'Ambikapur'],
+    'Goa': ['North Goa (Panaji)', 'South Goa (Margao)', 'Mapusa', 'Ponda', 'Vasco da Gama'],
+    'Gujarat': ['Ahmedabad', 'Surat', 'Vadodara', 'Rajkot', 'Bhavnagar', 'Jamnagar', 'Gandhinagar', 'Junagadh', 'Anand', 'Bharuch', 'Mehsana', 'Kutch (Bhuj)', 'Navsari', 'Valsad', 'Morbi'],
+    'Haryana': ['Gurugram', 'Faridabad', 'Panipat', 'Ambala', 'Karnal', 'Hisar', 'Rohtak', 'Sonipat', 'Panchkula', 'Yamunanagar', 'Kurukshetra', 'Rewari'],
+    'Himachal Pradesh': ['Shimla', 'Dharamshala (Kangra)', 'Mandi', 'Solan', 'Kullu', 'Manali', 'Sirmaur', 'Una', 'Hamirpur', 'Bilaspur'],
+    'Jharkhand': ['Ranchi', 'Jamshedpur (East Singhbhum)', 'Dhanbad', 'Bokaro', 'Deoghar', 'Hazaribagh', 'Giridih', 'Ramgarh'],
+    'Karnataka': ['Bengaluru Urban', 'Bengaluru Rural', 'Mysuru', 'Hubballi-Dharwad', 'Mangaluru (Dakshina Kannada)', 'Belagavi', 'Kalaburagi', 'Tumakuru', 'Udupi', 'Ballari', 'Davanagere', 'Shivamogga', 'Bidar', 'Vijayapura'],
+    'Kerala': ['Thiruvananthapuram', 'Kochi (Ernakulam)', 'Kozhikode', 'Thrissur', 'Kollam', 'Kannur', 'Palakkad', 'Alappuzha', 'Kottayam', 'Malappuram', 'Wayanad', 'Idukki', 'Kasaragod'],
+    'Madhya Pradesh': ['Bhopal', 'Indore', 'Jabalpur', 'Gwalior', 'Ujjain', 'Sagar', 'Dewas', 'Satna', 'Ratlam', 'Rewa', 'Singrauli', 'Chhindwara'],
+    'Maharashtra': ['Pune', 'Mumbai Suburban', 'Mumbai City', 'Thane', 'Navi Mumbai', 'Nagpur', 'Nashik', 'Chhatrapati Sambhajinagar', 'Solapur', 'Kolhapur', 'Satara', 'Ahmednagar', 'Jalgaon', 'Amravati', 'Nanded', 'Raigad', 'Ratnagiri', 'Sindhudurg', 'Chandrapur', 'Latur', 'Dhule', 'Sangli'],
+    'Manipur': ['Imphal West', 'Imphal East', 'Churachandpur', 'Thoubal', 'Bishnupur'],
+    'Meghalaya': ['Shillong (East Khasi Hills)', 'Tura (West Garo Hills)', 'Jowai (West Jaintia Hills)', 'Ri-Bhoi'],
+    'Mizoram': ['Aizawl', 'Lunglei', 'Champhai', 'Serchhip'],
+    'Nagaland': ['Kohima', 'Dimapur', 'Mokokchung', 'Tuensang', 'Wokha'],
+    'Odisha': ['Bhubaneswar (Khurda)', 'Cuttack', 'Rourkela (Sundargarh)', 'Berhampur (Ganjam)', 'Sambalpur', 'Puri', 'Balasore', 'Bhadrak', 'Angul', 'Jharsuguda'],
+    'Punjab': ['Ludhiana', 'Amritsar', 'Jalandhar', 'Patiala', 'Bathinda', 'Mohali (SAS Nagar)', 'Hoshiarpur', 'Pathankot', 'Moga'],
+    'Rajasthan': ['Jaipur', 'Jodhpur', 'Kota', 'Bikaner', 'Ajmer', 'Udaipur', 'Bhilwara', 'Alwar', 'Bharatpur', 'Sikar', 'Pali'],
+    'Sikkim': ['Gangtok', 'Namchi', 'Gyalshing', 'Mangan'],
+    'Tamil Nadu': ['Chennai', 'Coimbatore', 'Madurai', 'Tiruchirappalli', 'Salem', 'Tirunelveli', 'Tiruppur', 'Erode', 'Vellore', 'Thoothukudi', 'Dindigul', 'Thanjavur'],
+    'Telangana': ['Hyderabad', 'Warangal', 'Nizamabad', 'Karimnagar', 'Khammam', 'Ramagundam', 'Secunderabad', 'Rangareddy', 'Medchal-Malkajgiri', 'Nalgonda'],
+    'Tripura': ['Agartala (West Tripura)', 'Gomati (Udaipur)', 'Dharmanagar (North Tripura)', 'Khowai'],
+    'Uttar Pradesh': ['Lucknow', 'Kanpur', 'Varanasi', 'Prayagraj', 'Agra', 'Ghaziabad', 'Noida (Gautam Buddha Nagar)', 'Meerut', 'Bareilly', 'Aligarh', 'Moradabad', 'Saharanpur', 'Gorakhpur', 'Mathura', 'Ayodhya', 'Jhansi', 'Muzaffarnagar'],
+    'Uttarakhand': ['Dehradun', 'Haridwar', 'Rishikesh', 'Roorkee', 'Haldwani (Nainital)', 'Rudrapur (Udham Singh Nagar)', 'Kashipur'],
+    'West Bengal': ['Kolkata', 'Howrah', 'North 24 Parganas', 'South 24 Parganas', 'Siliguri (Darjeeling)', 'Asansol (Paschim Bardhaman)', 'Durgapur', 'Hooghly', 'Purba Medinipur', 'Nadia', 'Malda'],
+    'Delhi (NCT)': ['Central Delhi', 'New Delhi', 'North Delhi', 'South Delhi', 'East Delhi', 'West Delhi', 'North East Delhi', 'South West Delhi', 'North West Delhi', 'Shahdara'],
+    'Jammu and Kashmir': ['Srinagar', 'Jammu', 'Anantnag', 'Baramulla', 'Kathua', 'Udhampur', 'Pulwama', 'Kupwara', 'Budgam'],
+    'Ladakh': ['Leh', 'Kargil'],
+    'Chandigarh': ['Chandigarh City'],
+    'Puducherry': ['Puducherry', 'Karaikal', 'Mahe', 'Yanam'],
+    'Andaman and Nicobar Islands': ['Port Blair (South Andaman)', 'North and Middle Andaman', 'Nicobar'],
+    'Dadra and Nagar Haveli and Daman and Diu': ['Daman', 'Diu', 'Silvassa'],
+    'Lakshadweep': ['Kavaratti', 'Agatti', 'Amini', 'Andrott']
+  };
+
   // ── District & State sync (Pan-India) ──────────────────────────────────
   function setupStateDistrict() {
     var stateSelect  = el('reportState');
@@ -27,20 +67,29 @@
 
     if (!stateSelect || !distSelect) return;
 
-    var states = global.EcoIndiaLocations ? global.EcoIndiaLocations.getStateList() : ['Maharashtra'];
+    var locations = (global.EcoIndiaLocations && global.EcoIndiaLocations.STATES) || PAN_INDIA_LOCATIONS;
+    var stateList = Object.keys(locations).sort();
 
-    stateSelect.innerHTML = states.map(function (s) {
-      return '<option value="' + s + '"' + (s === 'Maharashtra' ? ' selected' : '') + '>' + s + '</option>';
+    // Populate all States & UTs with clean alphabetical order
+    var currentSelected = stateSelect.value || 'Maharashtra';
+    var stateOptions = '<option value="">— Select State / UT —</option>' + stateList.map(function (s) {
+      return '<option value="' + s + '"' + (s === currentSelected ? ' selected' : '') + '>' + s + '</option>';
     }).join('');
+    stateSelect.innerHTML = stateOptions;
 
     function populateDistricts(selectedState) {
-      var districts = global.EcoIndiaLocations ? global.EcoIndiaLocations.getDistricts(selectedState) : ['Pune'];
-      distSelect.innerHTML = districts.map(function (d, i) {
+      if (!selectedState || !locations[selectedState]) {
+        distSelect.innerHTML = '<option value="">— Select State First —</option>';
+        return;
+      }
+      var districts = locations[selectedState];
+      var distHtml = '<option value="">— Select District —</option>' + districts.map(function (d, i) {
         return '<option value="' + d + '"' + (i === 0 ? ' selected' : '') + '>' + d + '</option>';
       }).join('');
+      distSelect.innerHTML = distHtml;
     }
 
-    populateDistricts('Maharashtra');
+    populateDistricts(currentSelected);
 
     stateSelect.addEventListener('change', function () {
       populateDistricts(stateSelect.value);
