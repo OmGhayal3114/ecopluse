@@ -33,6 +33,7 @@ app.use('/uploads', express.static(path.join(__dirname, '../uploads')));
 // ── API Routes ───────────────────────────────────────────────────────────────
 app.use('/api/auth', authRoutes);
 app.use('/api/reports', reportRoutes);
+app.get('/api/analytics', require('./controllers/reportController').getAnalytics);
 
 // Health check
 app.get('/api/health', (_req, res) => {

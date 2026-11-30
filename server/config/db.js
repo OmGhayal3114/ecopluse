@@ -228,10 +228,10 @@ async function memQuery(sql, args = []) {
   // 7. INSERT INTO reports ...
   if (norm.startsWith('INSERT INTO reports')) {
     let newReport;
-    if (args.length >= 14) {
-      // Extended fields: ticket_number, title, description, category, district, taluka, village, ward, complainant_name, complainant_contact, latitude, longitude, before_image_url, exif_verified, exif_timestamp, aqi_reading
+    if (args.length >= 15) {
+      // Extended fields: ticket_number, title, description, category, state, district, taluka, village, ward, complainant_name, complainant_contact, latitude, longitude, before_image_url, exif_verified, exif_timestamp, aqi_reading
       const [
-        ticket_number, title, description, category, district, taluka, village, ward,
+        ticket_number, title, description, category, state, district, taluka, village, ward,
         complainant_name, complainant_contact, latitude, longitude,
         before_image_url, exif_verified, exif_timestamp, aqi_reading
       ] = args;
@@ -242,6 +242,7 @@ async function memQuery(sql, args = []) {
         title,
         description,
         category,
+        state: state || 'Maharashtra',
         district: district || 'Pune',
         taluka: taluka || 'Haveli',
         village: village || ward,
@@ -312,7 +313,7 @@ async function memQuery(sql, args = []) {
   }
 
   // 9. UPDATE reports SET confirmations = confirmations + 1
-  if (norm.includes('SET confirmations = confirmations + 1')) {
+  if (norm.startsWith('UPDATE reports SET confirmations = confirmations + 1')) {
     const id = Number(args[0]);
     const rep = memReports.find(r => r.id === id);
     if (rep) rep.confirmations += 1;
@@ -320,7 +321,7 @@ async function memQuery(sql, args = []) {
   }
 
   // 10. UPDATE reports SET status = 'Resolved' ...
-  if (norm.includes('status = \'Resolved\'')) {
+  if (norm.startsWith('UPDATE reports') && norm.includes("status = 'Resolved'")) {
     const [after_image_url, resolution_notes, id] = args;
     const rep = memReports.find(r => r.id === Number(id));
     if (rep) {
@@ -333,8 +334,8 @@ async function memQuery(sql, args = []) {
   }
 
   // 10b. UPDATE reports SET citizen_verified ...
-  if (norm.includes('set citizen_verified')) {
-    if (norm.includes('disputed')) {
+  if (norm.startsWith('UPDATE reports') && norm.toLowerCase().includes('citizen_verified')) {
+    if (norm.toLowerCase().includes('disputed')) {
       const [feedback, disputeAudit, id] = args;
       const rep = memReports.find(r => r.id === Number(id));
       if (rep) {
@@ -357,7 +358,7 @@ async function memQuery(sql, args = []) {
   }
 
   // 10c. UPDATE reports SET status = ?, resolution_notes = CONCAT...
-  if (norm.includes('set status = ?,') && norm.includes('resolution_notes = concat')) {
+  if (norm.startsWith('UPDATE reports') && norm.toLowerCase().includes('set status = ?')) {
     const [status, updatedNotes, id] = args;
     const rep = memReports.find(r => r.id === Number(id));
     if (rep) {
@@ -368,7 +369,7 @@ async function memQuery(sql, args = []) {
   }
 
   // 11. Analytics KPI summary
-  if (norm.includes('COUNT(*) AS total') && norm.includes('resolution_rate')) {
+  if (norm.includes('COUNT(*) AS total') || (norm.includes('resolution_rate') && norm.includes('total'))) {
     const total = memReports.length;
     const reported = memReports.filter(r => r.status === 'Reported').length;
     const in_progress = memReports.filter(r => r.status === 'In Progress').length;

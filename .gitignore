@@ -14,5 +14,6 @@ uploads/*
 .DS_Store
 Thumbs.db
 *.log
+scratch/
 .vscode/
 .idea/
