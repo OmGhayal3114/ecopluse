@@ -167,7 +167,8 @@
 
   /** GET /reports/track/:ticketNumber */
   function trackTicket(ticketNumber) {
-    return request('/reports/track/' + encodeURIComponent(ticketNumber));
+    var clean = String(ticketNumber || '').trim().replace(/^[#\s]+|[#\s]+$/g, '');
+    return request('/reports/track/' + encodeURIComponent(clean));
   }
 
   /** GET /reports/:id */

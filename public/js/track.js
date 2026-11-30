@@ -323,7 +323,7 @@
         EcoAPI.citizenVerifyReport(data.id, 'yes', 'Citizen confirmed work is completed.')
           .then(function (res) {
             EcoAPI.showToast(res.message, 'success');
-            loadTicket(data.ticket_number || data.id);
+            trackSearch(data.ticket_number || data.id);
           })
           .catch(function (err) {
             btnConfirm.disabled = false;
@@ -362,7 +362,7 @@
         EcoAPI.citizenVerifyReport(data.id, 'no', reason)
           .then(function (res) {
             EcoAPI.showToast(res.message, 'success', 5000);
-            loadTicket(data.ticket_number || data.id);
+            trackSearch(data.ticket_number || data.id);
           })
           .catch(function (err) {
             btnSubmitDispute.disabled = false;
@@ -421,7 +421,8 @@
       form.addEventListener('submit', function (e) {
         e.preventDefault();
         var q = input ? input.value.trim() : '';
-        if (q) trackSearch(q);
+        var cleanQ = q.replace(/^[#\s]+|[#\s]+$/g, '');
+        if (cleanQ) trackSearch(cleanQ);
       });
     }
 
@@ -445,9 +446,10 @@
   global.EcoTrack = {
     loadTicket: function (ticketNo) {
       init();
+      var clean = String(ticketNo || '').trim().replace(/^[#\s]+|[#\s]+$/g, '');
       var input = el('trackQueryInput');
-      if (input) input.value = ticketNo;
-      trackSearch(ticketNo);
+      if (input) input.value = clean;
+      trackSearch(clean);
     }
   };
 

@@ -647,22 +647,28 @@ async function trackTicket(req, res, next) {
       return res.status(400).json({ success: false, message: 'Ticket number, ID, or Phone is required.' });
     }
 
-    const cleanQuery = queryStr.replace(/^#/, '').trim();
-    const numId = parseInt(cleanQuery, 10);
+    const cleanQuery = queryStr.replace(/^[#\s]+|[#\s]+$/g, '').trim();
+    const digitsOnly = cleanQuery.replace(/\D/g, '');
+    const numId = (!isNaN(Number(cleanQuery)) && Number(cleanQuery) > 0 && Number(cleanQuery) < 1000000) ? parseInt(cleanQuery, 10) : -1;
+    const likePattern = `%${cleanQuery}%`;
+    const phonePattern = digitsOnly.length >= 7 ? `%${digitsOnly.slice(-10)}%` : '%__none__%';
+
     let [rows] = await pool.query(
       `SELECT * FROM reports
        WHERE ticket_number = ?
           OR ticket_number = ?
+          OR ticket_number LIKE ?
           OR id = ?
           OR complainant_contact = ?
+          OR complainant_contact LIKE ?
        ORDER BY created_at DESC`,
-      [cleanQuery, queryStr, isNaN(numId) ? -1 : numId, cleanQuery]
+      [cleanQuery, queryStr, likePattern, numId, cleanQuery, phonePattern]
     );
 
     if ((!rows || !rows.length) && typeof pool.memQuery === 'function') {
       const fb = await pool.memQuery(
         `SELECT * FROM reports WHERE ticket_number = ? OR id = ? OR complainant_contact = ?`,
-        [cleanQuery, isNaN(numId) ? -1 : numId, cleanQuery]
+        [cleanQuery, numId, cleanQuery]
       );
       if (fb && fb[0] && fb[0].length) rows = fb[0];
     }

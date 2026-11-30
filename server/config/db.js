@@ -68,11 +68,12 @@ try {
   rawPool = mysql.createPool(poolConfig);
 
   rawPool.getConnection()
-    .then(conn => {
+    .then(async conn => {
       isMySQLConnected = true;
       const targetType = isTiDB ? 'TiDB Serverless / Cloud' : 'MySQL';
       console.log(`✅ [DB] Connected to ${targetType} database successfully.`);
       conn.release();
+      await syncWithRemoteDatabase(rawPool);
     })
     .catch(err => {
       isMySQLConnected = false;
@@ -90,6 +91,85 @@ let memReports = [];
 let memConfirmations = new Set();
 let nextId = 1;
 const CACHE_FILE = path.join(__dirname, '../../uploads/reports-cache.json');
+
+async function syncWithRemoteDatabase(poolInstance) {
+  if (!poolInstance) return;
+  try {
+    const [remoteRows] = await poolInstance.query('SELECT * FROM reports');
+    const remoteTicketSet = new Set((remoteRows || []).map(r => r.ticket_number));
+
+    const memTicketMap = new Map();
+    memReports.forEach(r => {
+      if (r.ticket_number) memTicketMap.set(r.ticket_number, r);
+    });
+
+    // 1. Remote reports not in memReports -> add to memReports
+    for (const r of (remoteRows || [])) {
+      if (!memTicketMap.has(r.ticket_number)) {
+        memReports.push({
+          ...r,
+          created_at: r.created_at ? new Date(r.created_at) : new Date(),
+          resolved_at: r.resolved_at ? new Date(r.resolved_at) : null,
+        });
+        memTicketMap.set(r.ticket_number, r);
+      } else {
+        const local = memTicketMap.get(r.ticket_number);
+        if (r.status === 'Resolved' && local.status !== 'Resolved') {
+          local.status = 'Resolved';
+          local.after_image_url = r.after_image_url;
+          local.resolution_notes = r.resolution_notes;
+          local.resolved_at = r.resolved_at ? new Date(r.resolved_at) : new Date();
+        }
+      }
+    }
+
+    // 2. MemReports not in remote TiDB -> insert into remote database
+    for (const r of memReports) {
+      if (!remoteTicketSet.has(r.ticket_number)) {
+        try {
+          await poolInstance.query(
+            `INSERT INTO reports
+               (ticket_number, title, description, category, state, district, taluka, village, ward,
+                complainant_name, complainant_contact, latitude, longitude,
+                before_image_url, after_image_url, status, confirmations, exif_verified, exif_timestamp,
+                aqi_reading, resolution_notes, created_at, resolved_at)
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+            [
+              r.ticket_number,
+              r.title,
+              r.description,
+              r.category,
+              r.state || 'Maharashtra',
+              r.district || 'Pune',
+              r.taluka || 'Haveli',
+              r.village || r.ward,
+              r.ward,
+              r.complainant_name || 'Citizen',
+              r.complainant_contact || '',
+              r.latitude,
+              r.longitude,
+              r.before_image_url,
+              r.after_image_url || null,
+              r.status || 'Reported',
+              r.confirmations || 1,
+              r.exif_verified ? 1 : 0,
+              r.exif_timestamp || null,
+              r.aqi_reading || null,
+              r.resolution_notes || null,
+              r.created_at || new Date(),
+              r.resolved_at || null
+            ]
+          );
+        } catch (_err) {}
+      }
+    }
+
+    persistMemStore();
+    console.log(`✅ [DB] Database synchronized: ${memReports.length} reports in unified sync.`);
+  } catch (err) {
+    console.warn('[DB] Bi-directional sync error:', err.message);
+  }
+}
 
 function persistMemStore() {
   try {
@@ -172,16 +252,20 @@ async function memQuery(sql, args = []) {
   // Ticket tracking lookup: WHERE ticket_number = ? OR id = ? OR complainant_contact = ?
   if (norm.includes('ticket_number = ?') || (norm.includes('complainant_contact = ?') && norm.includes('reports'))) {
     const rawVal = String(args[0] || '').trim();
-    const cleanSearch = rawVal.replace(/^#/, '').trim().toLowerCase();
-    const numVal = Number(args[1] !== undefined ? args[1] : (isNaN(Number(rawVal)) ? -1 : Number(rawVal)));
-    const digitsOnly = rawVal.replace(/\D/g, '');
+    const cleanSearch = rawVal.replace(/^[#\s]+|[#\s]+$/g, '').trim().toLowerCase();
+    const digitsOnly = cleanSearch.replace(/\D/g, '');
+    const numVal = (!isNaN(Number(cleanSearch)) && Number(cleanSearch) > 0 && Number(cleanSearch) < 1000000) ? Number(cleanSearch) : -1;
 
     const found = memReports.filter(r => {
       const tNo = String(r.ticket_number || '').trim().toLowerCase();
-      const matchTicket = tNo === cleanSearch || tNo === rawVal.toLowerCase() || (cleanSearch.length >= 6 && tNo.includes(cleanSearch));
-      const matchId = (r.id === numVal && !isNaN(numVal) && numVal > 0);
+      const matchTicket = tNo === cleanSearch || tNo.includes(cleanSearch) || (cleanSearch.length >= 4 && tNo.endsWith(cleanSearch));
+      const matchId = (r.id === numVal && numVal > 0);
       const contactDigits = String(r.complainant_contact || '').replace(/\D/g, '');
-      const matchContact = digitsOnly.length >= 7 && (contactDigits.includes(digitsOnly) || digitsOnly.includes(contactDigits));
+      const matchContact = digitsOnly.length >= 7 && (
+        contactDigits.includes(digitsOnly) ||
+        digitsOnly.includes(contactDigits) ||
+        (digitsOnly.length >= 10 && contactDigits.endsWith(digitsOnly.slice(-10)))
+      );
       return matchTicket || matchId || matchContact;
     });
     return [found];

@@ -91,6 +91,7 @@
             (r.status !== 'Resolved'
               ? '<button class="ep-popup__btn ep-popup__btn--confirm" data-id="' + r.id + '">+1 Confirm</button>'
               : '') +
+            '<button class="ep-popup__btn ep-popup__btn--track" data-ticket="' + EcoAPI.escHtml(r.ticket_number || ('#EP-' + r.id)) + '">🔍 Track Ticket</button>' +
             '<button class="ep-popup__btn ep-popup__btn--escalate" data-id="' + r.id + '" data-escalate="true">📋 Copy Notice</button>' +
           '</div>' +
         '</div>' +
@@ -154,6 +155,16 @@
                 document.body.removeChild(ta);
                 EcoAPI.showToast('Copied!', 'success');
               });
+          });
+        }
+
+        // Track Ticket button
+        var trackBtn = document.querySelector('.ep-popup__btn--track[data-ticket="' + (r.ticket_number || ('#EP-' + r.id)) + '"]');
+        if (trackBtn) {
+          trackBtn.addEventListener('click', function () {
+            var tabBtn = document.querySelector('.nav-tab[data-view="track"]');
+            if (tabBtn) tabBtn.click();
+            if (global.EcoTrack) global.EcoTrack.loadTicket(r.ticket_number || r.id);
           });
         }
       });
