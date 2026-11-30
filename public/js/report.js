@@ -481,12 +481,18 @@
     setTimeout(function () { initMiniMap(defaultLat, defaultLng); }, 100);
   }
 
-  // ── Activate on view switch ───────────────────────────────────────────────
+  // ── Activate on view switch & page load ─────────────────────────────────
   document.addEventListener('viewActivated', function (e) {
     if (e.detail === 'report') {
       init();
       if (miniMap) setTimeout(function () { miniMap.invalidateSize(); }, 300);
     }
   });
+
+  if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', init);
+  } else {
+    init();
+  }
 
 }(window));
