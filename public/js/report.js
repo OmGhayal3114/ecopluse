@@ -67,28 +67,116 @@
     'Lakshadweep': ['Kavaratti', 'Agatti', 'Amini', 'Andrott']
   };
 
-  // ── District & State sync (Pan-India) ──────────────────────────────────
+  // ── Taluka / Tehsil Directory by District ────────────────────────────────
+  var TALUKAS_BY_DISTRICT = {
+    // Maharashtra
+    'Pune': ['Haveli', 'Pune City', 'Mulshi', 'Baramati', 'Khed', 'Shirur', 'Maval', 'Daund', 'Bhor', 'Junnar', 'Ambegaon', 'Indapur', 'Purandar', 'Velhe'],
+    'Mumbai Suburban': ['Andheri', 'Kurla', 'Borivali', 'Bandra', 'Goregaon', 'Malad', 'Ghatkopar'],
+    'Mumbai City': ['Colaba', 'Byculla', 'Dadar', 'Mumbai Central', 'Sion', 'Parel', 'Girgaon'],
+    'Thane': ['Thane', 'Kalyan', 'Bhiwandi', 'Ulhasnagar', 'Ambernath', 'Shahapur', 'Murbad'],
+    'Navi Mumbai': ['Vashi', 'Nerul', 'Belapur', 'Kharghar', 'Panvel', 'Turbhe', 'Airoli', 'Ghansoli'],
+    'Nagpur': ['Nagpur Urban', 'Nagpur Rural', 'Kamptee', 'Hingna', 'Umred', 'Saoner', 'Katol', 'Ramtek', 'Narkhed'],
+    'Nashik': ['Nashik', 'Malegaon', 'Sinnar', 'Niphad', 'Dindori', 'Igatpuri', 'Yeola', 'Baglan (Satana)', 'Chandwad'],
+    'Chhatrapati Sambhajinagar': ['Aurangabad', 'Paithan', 'Gangapur', 'Vaijapur', 'Kannad', 'Sillod', 'Khuldabad'],
+    'Solapur': ['Solapur North', 'Solapur South', 'Pandharpur', 'Barshi', 'Malshiras', 'Sangola', 'Karmala', 'Mohol', 'Akkalkot'],
+    'Kolhapur': ['Karvir', 'Hatkanangle', 'Shirol', 'Panhala', 'Kagal', 'Radhanagari', 'Gadhinglaj', 'Shahuwadi'],
+    'Satara': ['Satara', 'Karad', 'Wai', 'Phaltan', 'Mahabaleshwar', 'Koregaon', 'Patan', 'Khandala'],
+    'Ahmednagar': ['Nagar', 'Sangamner', 'Rahata (Shirdi)', 'Shrirampur', 'Kopargaon', 'Newasa', 'Parner', 'Akole'],
+    'Jalgaon': ['Jalgaon', 'Bhusawal', 'Chalisgaon', 'Jamner', 'Amalner', 'Pachora', 'Raver', 'Yawal', 'Chopda'],
+    'Amravati': ['Amravati', 'Achalpur', 'Chandur Railway', 'Morshi', 'Warud', 'Daryapur', 'Anjangaon Surji'],
+    'Nanded': ['Nanded', 'Mukhed', 'Degloor', 'Kandhar', 'Kinwat', 'Loha', 'Hadgaon', 'Mudkhed', 'Biloli'],
+    'Raigad': ['Alibag', 'Panvel', 'Pen', 'Roha', 'Mahad', 'Uran', 'Karjat', 'Mangaon', 'Shrivardhan'],
+    'Ratnagiri': ['Ratnagiri', 'Chiplun', 'Khed', 'Guhagar', 'Dapoli', 'Sangameshwar', 'Lanja', 'Rajapur', 'Mandangad'],
+    'Sindhudurg': ['Sawantwadi', 'Kankavli', 'Malvan', 'Kudal', 'Vengurla', 'Devgad', 'Dodamarg', 'Vaibhavwadi'],
+    'Chandrapur': ['Chandrapur', 'Ballarpur', 'Warora', 'Bhadravati', 'Rajura', 'Brahmapuri', 'Mul', 'Nagbhid'],
+    'Latur': ['Latur', 'Ausa', 'Nilanga', 'Udgir', 'Ahmedpur', 'Chakur', 'Shirur Anantpal', 'Deoni', 'Jalkot'],
+    'Dhule': ['Dhule', 'Shirpur', 'Sakri', 'Shindkheda'],
+    'Sangli': ['Miraj', 'Walwa (Islampur)', 'Tasgaon', 'Shirala', 'Khanapur (Vita)', 'Atpadi', 'Jath', 'Palus', 'Kavathe Mahankal'],
+    
+    // Delhi (NCT)
+    'Central Delhi': ['Kotwali', 'Civil Lines', 'Karol Bagh', 'Pahar Ganj'],
+    'New Delhi': ['Chanakyapuri', 'Connaught Place', 'Vasant Vihar', 'Delhi Cantonment'],
+    'North Delhi': ['Model Town', 'Narela', 'Alipur'],
+    'South Delhi': ['Hauz Khas', 'Saket', 'Mehrauli'],
+    'South West Delhi': ['Dwarka', 'Najafgarh', 'Kapashera'],
+    'East Delhi': ['Gandhi Nagar', 'Preet Vihar', 'Mayur Vihar'],
+    'North West Delhi': ['Rohini', 'Kanjhawala', 'Saraswati Vihar'],
+
+    // Karnataka
+    'Bengaluru Urban': ['Bengaluru North', 'Bengaluru South', 'Bengaluru East', 'Anekal', 'Yelahanka'],
+    'Bengaluru Rural': ['Devanahalli', 'Doddaballapura', 'Hosakote', 'Nelamangala'],
+    'Mysuru': ['Mysuru Urban', 'Mysuru Rural', 'Nanjangud', 'Hunsur', 'T. Narasipura'],
+
+    // Gujarat
+    'Ahmedabad': ['Ahmedabad City', 'Daskroi', 'Sanand', 'Dholka', 'Viramgam', 'Bavla'],
+    'Surat': ['Surat City', 'Chorasi', 'Olpad', 'Kamrej', 'Bardoli', 'Mahuva'],
+
+    // Uttar Pradesh
+    'Lucknow': ['Lucknow Sadar', 'Mohanlalganj', 'Bakshi Ka Talab', 'Malihabad'],
+    'Kanpur': ['Kanpur Sadar', 'Bilhaur', 'Ghatampur'],
+    'Noida (Gautam Buddha Nagar)': ['Noida Sadar', 'Dadri', 'Jewar'],
+    'Varanasi': ['Varanasi Sadar', 'Pindra'],
+
+    // Telangana
+    'Hyderabad': ['Charminar', 'Golconda', 'Secunderabad', 'Khairatabad', 'Musheerabad', 'Amberpet'],
+
+    // Tamil Nadu
+    'Chennai': ['Egmore', 'Mylapore', 'Tondiarpet', 'Guindy', 'Velachery', 'Ambattur', 'Alandur']
+  };
+
+  function getTalukasForDistrict(distName) {
+    if (TALUKAS_BY_DISTRICT[distName]) {
+      return TALUKAS_BY_DISTRICT[distName];
+    }
+    return [
+      distName + ' Sadar / City',
+      distName + ' North Tehsil',
+      distName + ' South Tehsil',
+      distName + ' East Tehsil',
+      distName + ' West Tehsil',
+      distName + ' Rural'
+    ];
+  }
+
+  // ── 3-Tier Administrative Hierarchy Sync (State -> District -> Taluka) ───
   function setupStateDistrict() {
     var stateSelect  = el('reportState');
     var distSelect   = el('reportDistrict');
+    var talukaSelect = el('reportTaluka');
+    var customInput  = el('reportTalukaCustom');
     var villageInput = el('reportVillage');
     var wardInput    = el('reportWard');
 
-    if (!stateSelect || !distSelect) return;
+    if (!stateSelect || !distSelect || !talukaSelect) return;
 
     var locations = (global.EcoIndiaLocations && global.EcoIndiaLocations.STATES) || PAN_INDIA_LOCATIONS;
     var stateList = Object.keys(locations).sort();
 
     // Populate all States & UTs with clean alphabetical order
-    var currentSelected = stateSelect.value || 'Maharashtra';
+    var currentSelectedState = stateSelect.value || 'Maharashtra';
     var stateOptions = '<option value="">— Select State / UT —</option>' + stateList.map(function (s) {
-      return '<option value="' + s + '"' + (s === currentSelected ? ' selected' : '') + '>' + s + '</option>';
+      return '<option value="' + s + '"' + (s === currentSelectedState ? ' selected' : '') + '>' + s + '</option>';
     }).join('');
     stateSelect.innerHTML = stateOptions;
+
+    function populateTalukas(selectedDist) {
+      if (!selectedDist) {
+        talukaSelect.innerHTML = '<option value="">— Select District First —</option>';
+        if (customInput) customInput.style.display = 'none';
+        return;
+      }
+      var talukas = getTalukasForDistrict(selectedDist);
+      var talukaHtml = '<option value="">— Select Taluka / Tehsil —</option>' + talukas.map(function (t, i) {
+        return '<option value="' + t + '"' + (i === 0 ? ' selected' : '') + '>' + t + '</option>';
+      }).join('') + '<option value="Other">Other / Custom</option>';
+      talukaSelect.innerHTML = talukaHtml;
+      if (customInput) customInput.style.display = 'none';
+    }
 
     function populateDistricts(selectedState) {
       if (!selectedState || !locations[selectedState]) {
         distSelect.innerHTML = '<option value="">— Select State First —</option>';
+        talukaSelect.innerHTML = '<option value="">— Select District First —</option>';
         return;
       }
       var districts = locations[selectedState];
@@ -96,12 +184,33 @@
         return '<option value="' + d + '"' + (i === 0 ? ' selected' : '') + '>' + d + '</option>';
       }).join('');
       distSelect.innerHTML = distHtml;
+
+      // Populate talukas for initial district
+      if (districts.length > 0) {
+        populateTalukas(districts[0]);
+      }
     }
 
-    populateDistricts(currentSelected);
+    populateDistricts(currentSelectedState);
 
     stateSelect.addEventListener('change', function () {
       populateDistricts(stateSelect.value);
+    });
+
+    distSelect.addEventListener('change', function () {
+      populateTalukas(distSelect.value);
+    });
+
+    talukaSelect.addEventListener('change', function () {
+      if (customInput) {
+        if (talukaSelect.value === 'Other') {
+          customInput.style.display = 'block';
+          customInput.focus();
+        } else {
+          customInput.style.display = 'none';
+          customInput.value = '';
+        }
+      }
     });
 
     if (villageInput && wardInput) {
@@ -393,6 +502,12 @@
       var stateVal   = el('reportState') ? el('reportState').value : 'Maharashtra';
       var distVal    = el('reportDistrict') ? el('reportDistrict').value : 'Pune';
       var talukaVal  = el('reportTaluka') ? el('reportTaluka').value.trim() : 'City Center';
+      var customTaluka = el('reportTalukaCustom') ? el('reportTalukaCustom').value.trim() : '';
+      if ((talukaVal === 'Other' || !talukaVal) && customTaluka) {
+        talukaVal = customTaluka;
+      } else if (talukaVal === 'Other') {
+        talukaVal = distVal + ' Sub-division';
+      }
       var villageVal = el('reportVillage') ? el('reportVillage').value.trim() : 'General Area';
 
       fd.set('state', stateVal);

@@ -355,8 +355,26 @@
               </div>
               <div class="form-section">
                 <label class="form-label required" for="reportTaluka">Taluka / Tehsil / Zone</label>
-                <input class="form-input" type="text" id="reportTaluka" name="taluka"
-                       placeholder="e.g. Haveli, Tehsil, North Zone" maxlength="100" required />
+                <select class="select-input" id="reportTaluka" name="taluka" required>
+                  <option value="">— Select Taluka / Tehsil —</option>
+                  <option value="Haveli" selected>Haveli</option>
+                  <option value="Pune City">Pune City</option>
+                  <option value="Mulshi">Mulshi</option>
+                  <option value="Baramati">Baramati</option>
+                  <option value="Khed">Khed</option>
+                  <option value="Shirur">Shirur</option>
+                  <option value="Maval">Maval</option>
+                  <option value="Daund">Daund</option>
+                  <option value="Bhor">Bhor</option>
+                  <option value="Junnar">Junnar</option>
+                  <option value="Ambegaon">Ambegaon</option>
+                  <option value="Indapur">Indapur</option>
+                  <option value="Purandar">Purandar</option>
+                  <option value="Velhe">Velhe</option>
+                  <option value="Other">Other / Custom</option>
+                </select>
+                <input class="form-input" type="text" id="reportTalukaCustom"
+                       placeholder="Enter custom taluka / tehsil name" maxlength="100" style="display:none; margin-top:6px;" />
               </div>
               <div class="form-section">
                 <label class="form-label required" for="reportVillage">Village / Locality / Ward</label>
