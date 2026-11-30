@@ -343,6 +343,7 @@
                 'Your complaint has been queued for municipal ward inspection. You can track live updates, verification status, and cleanup photos in the tracking portal.' +
               '</p>' +
               '<div class="ticket-success-btn-row">' +
+                '<button type="button" class="btn btn--primary btn--md" id="downloadGenTicketBtn">📥 Download Ticket Slip</button>' +
                 '<button type="button" class="btn btn--emerald btn--md" id="trackNowBtn">🔍 Track Ticket Progress ➔</button>' +
                 '<button type="button" class="btn btn--secondary btn--md" id="copyGenTicketBtn">📋 Copy Ticket No.</button>' +
               '</div>' +
@@ -351,6 +352,13 @@
           feedback.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
 
           // Attach ticket card actions
+          var dlTicketBtn = el('downloadGenTicketBtn');
+          if (dlTicketBtn) {
+            dlTicketBtn.addEventListener('click', function () {
+              EcoAPI.downloadTicketSlip(rep);
+            });
+          }
+
           var trackNowBtn = el('trackNowBtn');
           if (trackNowBtn) {
             trackNowBtn.addEventListener('click', function () {

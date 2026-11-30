@@ -104,8 +104,9 @@
             '<div class="ticket-card__title">' + emoji + ' ' + EcoAPI.escHtml(data.title) + '</div>' +
           '</div>' +
           '<div class="ticket-card__actions">' +
-            '<button class="btn btn--secondary btn--sm" id="trackCopyNoticeBtn">📋 Copy Complaint Notice</button>' +
-            '<button class="btn btn--emerald btn--sm" id="trackShareWhatsappBtn">💬 Share on WhatsApp</button>' +
+            '<button class="btn btn--primary btn--sm" id="trackDownloadSlipBtn">📥 Download Slip</button>' +
+            '<button class="btn btn--secondary btn--sm" id="trackCopyNoticeBtn">📋 Copy Notice</button>' +
+            '<button class="btn btn--emerald btn--sm" id="trackShareWhatsappBtn">💬 WhatsApp</button>' +
           '</div>' +
         '</div>' +
 
@@ -169,6 +170,13 @@
     container.removeAttribute('hidden');
 
     // Attach button handlers
+    var dlSlipBtn = el('trackDownloadSlipBtn');
+    if (dlSlipBtn) {
+      dlSlipBtn.addEventListener('click', function () {
+        EcoAPI.downloadTicketSlip(data);
+      });
+    }
+
     var copyNoticeBtn = el('trackCopyNoticeBtn');
     if (copyNoticeBtn) {
       copyNoticeBtn.addEventListener('click', function () {
