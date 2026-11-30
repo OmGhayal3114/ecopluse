@@ -13,7 +13,7 @@ const path  = require('path');
 const fs    = require('fs');
 require('dotenv').config({ path: path.join(__dirname, '../../.env') });
 
-const { REPORTS, ensureSeedImages } = require('../seed/seedData');
+const { REPORTS, ensureSeedImages, enrichReport } = require('../seed/reportsData');
 ensureSeedImages();
 
 let isMySQLConnected = false;
