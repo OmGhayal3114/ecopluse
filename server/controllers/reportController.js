@@ -140,17 +140,27 @@ async function getNearbyReports(req, res, next) {
   }
 }
 
-/** Generate unique civic ticket number */
-function generateTicketNumber(district = 'Pune', category = 'Garbage Burning') {
-  const distCode = (district || '').toLowerCase().includes('mumbai') ? 'MUM'
-                 : (district || '').toLowerCase().includes('thane') ? 'THN'
-                 : 'PUN';
+/** State code mapping for Pan-India ticket prefix */
+const STATE_PREFIX_CODES = {
+  'Maharashtra': 'MH', 'Delhi (NCT)': 'DL', 'Karnataka': 'KA', 'Uttar Pradesh': 'UP',
+  'Tamil Nadu': 'TN', 'Gujarat': 'GJ', 'West Bengal': 'WB', 'Telangana': 'TS',
+  'Rajasthan': 'RJ', 'Kerala': 'KL', 'Punjab': 'PB', 'Haryana': 'HR',
+  'Madhya Pradesh': 'MP', 'Bihar': 'BR', 'Odisha': 'OD', 'Andhra Pradesh': 'AP',
+  'Assam': 'AS', 'Chhattisgarh': 'CG', 'Jharkhand': 'JH', 'Uttarakhand': 'UK',
+  'Himachal Pradesh': 'HP', 'Goa': 'GA', 'Jammu and Kashmir': 'JK', 'Chandigarh': 'CH',
+  'Ladakh': 'LA', 'Puducherry': 'PY'
+};
+
+/** Generate unique civic ticket number (Pan-India format e.g. EP-2026-MH-PUN-GB-1043) */
+function generateTicketNumber(state = 'Maharashtra', district = 'Pune', category = 'Garbage Burning') {
+  const stCode = STATE_PREFIX_CODES[state] || (state ? state.replace(/[^a-zA-Z]/g, '').slice(0, 2).toUpperCase() : 'IN');
+  const distClean = (district || 'PUN').replace(/[^a-zA-Z]/g, '').slice(0, 3).toUpperCase() || 'DST';
   const catCode = category === 'Garbage Burning' ? 'GB'
                 : category === 'Construction Dust' ? 'CD'
                 : category === 'Industrial Smoke' ? 'IS'
                 : 'ID';
   const randomSuffix = Math.floor(1000 + Math.random() * 9000);
-  return `EP-2026-${distCode}-${catCode}-${randomSuffix}`;
+  return `EP-2026-${stCode}-${distClean}-${catCode}-${randomSuffix}`;
 }
 
 /**
@@ -161,12 +171,14 @@ async function createReport(req, res, next) {
   try {
     const {
       title, description, category, ward, latitude, longitude,
-      complainant_name, complainant_contact, district, taluka, village
+      complainant_name, complainant_contact, state, district, taluka, village
     } = req.body;
 
+    const actualWard = ward || village || 'General Area';
+
     // Validate required fields
-    if (!title || !description || !category || !ward || !latitude || !longitude) {
-      return res.status(400).json({ success: false, message: 'Missing required fields (title, description, category, ward, location).' });
+    if (!title || !description || !category || !actualWard || !latitude || !longitude) {
+      return res.status(400).json({ success: false, message: 'Missing required fields (title, description, category, locality/village, location).' });
     }
     if (!req.file) {
       return res.status(400).json({ success: false, message: 'before_image photo is required.' });
@@ -182,23 +194,24 @@ async function createReport(req, res, next) {
     // Fetch live AQI (non-blocking, falls back to null)
     const aqi_reading = await fetchAQI(lat, lng);
 
-    const ticket_number = generateTicketNumber(district, category);
+    const ticket_number = generateTicketNumber(state, district, category);
     const storedImageUrl = saveUploadedFile(req.file);
 
     // Insert report
     const [result] = await pool.query(
       `INSERT INTO reports
-         (ticket_number, title, description, category, district, taluka, village, ward,
+         (ticket_number, title, description, category, state, district, taluka, village, ward,
           complainant_name, complainant_contact, latitude, longitude,
           before_image_url, exif_verified, exif_timestamp, aqi_reading)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       [
         ticket_number,
         title, description, category,
+        state || 'Maharashtra',
         district || 'Pune',
-        taluka || 'Pune City',
-        village || ward,
-        ward,
+        taluka || 'City Center',
+        village || actualWard,
+        actualWard,
         complainant_name || 'Anonymous Citizen',
         complainant_contact || '',
         lat, lng,
@@ -312,6 +325,70 @@ async function confirmReport(req, res, next) {
     if (err.code === 'ER_DUP_ENTRY') {
       return res.status(409).json({ success: false, message: 'You have already confirmed this report.' });
     }
+    next(err);
+  }
+}
+
+/**
+ * POST /api/reports/:id/citizen-verify
+ * Body: { confirmation: 'yes' | 'no', feedback: string }
+ * Enables citizens to verify whether municipal work was genuinely completed on ground.
+ */
+async function citizenVerifyReport(req, res, next) {
+  const id = parseInt(req.params.id, 10);
+  const { confirmation, feedback } = req.body;
+
+  if (!confirmation || !['yes', 'no'].includes(String(confirmation).toLowerCase())) {
+    return res.status(400).json({ success: false, message: 'Confirmation must be "yes" or "no".' });
+  }
+
+  try {
+    const [reports] = await pool.query('SELECT * FROM reports WHERE id = ?', [id]);
+    if (!reports.length) return res.status(404).json({ success: false, message: 'Grievance report not found.' });
+
+    const report = reports[0];
+    const isDone = String(confirmation).toLowerCase() === 'yes';
+
+    if (isDone) {
+      await pool.query(
+        `UPDATE reports
+         SET citizen_verified = 'Confirmed',
+             citizen_feedback = ?
+         WHERE id = ?`,
+        [feedback ? String(feedback).slice(0, 500) : 'Citizen ground audit: Confirmed work completed successfully.', id]
+      );
+
+      const [updated] = await pool.query('SELECT * FROM reports WHERE id = ?', [id]);
+      return res.json({
+        success: true,
+        citizen_verified: 'Confirmed',
+        data: updated[0],
+        message: 'Thank you! Your citizen ground verification confirming the cleanup has been recorded.'
+      });
+    } else {
+      const reason = feedback ? String(feedback).trim() : 'Work reported incomplete on-site';
+      const disputeAudit = `\n[⚠️ CITIZEN AUDIT DISPUTE (${new Date().toLocaleDateString('en-IN')}): Ground verification reported WORK NOT DONE — "${reason}". Reopened for municipal re-inspection.]`;
+
+      await pool.query(
+        `UPDATE reports
+         SET citizen_verified = 'Disputed',
+             status = 'In Progress',
+             reopen_count = COALESCE(reopen_count, 0) + 1,
+             citizen_feedback = ?,
+             resolution_notes = CONCAT(COALESCE(resolution_notes, ''), ?)
+         WHERE id = ?`,
+        [reason, disputeAudit, id]
+      );
+
+      const [updated] = await pool.query('SELECT * FROM reports WHERE id = ?', [id]);
+      return res.json({
+        success: true,
+        citizen_verified: 'Disputed',
+        data: updated[0],
+        message: 'Grievance reopened! Your feedback that work is incomplete has been dispatched to authorities for re-inspection.'
+      });
+    }
+  } catch (err) {
     next(err);
   }
 }
@@ -561,6 +638,7 @@ module.exports = {
   createReport,
   analyzeImage,
   confirmReport,
+  citizenVerifyReport,
   updateReportStatus,
   resolveReport,
   getAnalytics,

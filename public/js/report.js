@@ -18,58 +18,76 @@
   var photoFile       = null;
   var initialized     = false;
 
-  var TALUKAS_BY_DISTRICT = {
-    'Pune': ['Haveli', 'Pune City', 'Mulshi', 'Baramati', 'Khed', 'Shirur', 'Maval', 'Daund', 'Bhor', 'Junnar'],
-    'Mumbai Suburban': ['Kurla', 'Andheri', 'Borivali'],
-    'Mumbai City': ['South Mumbai', 'Colaba', 'Byculla', 'Dadar'],
-    'Thane': ['Thane', 'Kalyan', 'Bhiwandi', 'Ulhasnagar', 'Ambernath'],
-    'Navi Mumbai': ['Vashi', 'Nerul', 'Belapur', 'Kharghar', 'Turbhe', 'Panvel']
-  };
+  // ── District & State sync (Pan-India) ──────────────────────────────────
+  function setupStateDistrict() {
+    var stateSelect  = el('reportState');
+    var distSelect   = el('reportDistrict');
+    var villageInput = el('reportVillage');
+    var wardInput    = el('reportWard');
 
-  // ── Helpers ──────────────────────────────────────────────────────────────
-  function el(id) { return document.getElementById(id); }
+    if (!stateSelect || !distSelect) return;
 
-  function setCoords(lat, lng) {
-    if (el('reportLat')) el('reportLat').value = lat.toFixed(7);
-    if (el('reportLng')) el('reportLng').value = lng.toFixed(7);
-    if (el('locationCoordsDisplay')) el('locationCoordsDisplay').textContent = lat.toFixed(5) + ', ' + lng.toFixed(5);
-  }
+    var states = global.EcoIndiaLocations ? global.EcoIndiaLocations.getStateList() : ['Maharashtra'];
 
-  // ── District & Taluka sync ───────────────────────────────────────────────
-  function setupDistrictTaluka() {
-    var distSelect = el('reportDistrict');
-    var talukaSelect = el('reportTaluka');
-    if (!distSelect || !talukaSelect) return;
+    stateSelect.innerHTML = states.map(function (s) {
+      return '<option value="' + s + '"' + (s === 'Maharashtra' ? ' selected' : '') + '>' + s + '</option>';
+    }).join('');
 
-    distSelect.addEventListener('change', function () {
-      var dist = distSelect.value;
-      var talukas = TALUKAS_BY_DISTRICT[dist] || ['City Center', 'Rural'];
-      talukaSelect.innerHTML = talukas.map(function (t) {
-        return '<option value="' + t + '">' + t + '</option>';
+    function populateDistricts(selectedState) {
+      var districts = global.EcoIndiaLocations ? global.EcoIndiaLocations.getDistricts(selectedState) : ['Pune'];
+      distSelect.innerHTML = districts.map(function (d, i) {
+        return '<option value="' + d + '"' + (i === 0 ? ' selected' : '') + '>' + d + '</option>';
       }).join('');
+    }
+
+    populateDistricts('Maharashtra');
+
+    stateSelect.addEventListener('change', function () {
+      populateDistricts(stateSelect.value);
     });
+
+    if (villageInput && wardInput) {
+      villageInput.addEventListener('input', function () {
+        wardInput.value = villageInput.value.trim();
+      });
+    }
   }
 
-  // ── Mini map initialisation ───────────────────────────────────────────────
+  // ── Mini map initialisation (Crisp Visible OSM Tiles) ─────────────────────
   function initMiniMap(lat, lng) {
     if (!el('miniMap')) return;
     if (!miniMap) {
       miniMap = L.map('miniMap', { zoomControl: true }).setView([lat, lng], 15);
-      L.tileLayer('https://{s}.basemaps.cartocdn.com/dark_matter/{z}/{x}/{y}{r}.png', {
+      
+      // Standard high-visibility OpenStreetMap tiles with no black-box canvas issue
+      L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
         maxZoom: 19,
+        attribution: '&copy; OpenStreetMap contributors'
       }).addTo(miniMap);
     } else {
       miniMap.setView([lat, lng], 15);
     }
 
     if (miniMarker) miniMap.removeLayer(miniMarker);
-    miniMarker = L.marker([lat, lng], { draggable: true }).addTo(miniMap);
+
+    var pinIcon = L.divIcon({
+      className: '',
+      html: '<div class="ep-locate-pin"><div class="ep-locate-pin__pulse"></div><div class="ep-locate-pin__core">📍</div></div>',
+      iconSize: [36, 36],
+      iconAnchor: [18, 36]
+    });
+
+    miniMarker = L.marker([lat, lng], { draggable: true, icon: pinIcon }).addTo(miniMap);
 
     miniMarker.on('dragend', function () {
       var pos = miniMarker.getLatLng();
       setCoords(pos.lat, pos.lng);
       checkDuplicate(pos.lat, pos.lng);
     });
+
+    setTimeout(function () {
+      if (miniMap) miniMap.invalidateSize();
+    }, 250);
   }
 
   // ── Geolocation detection ─────────────────────────────────────────────────
@@ -91,11 +109,13 @@
         setCoords(lat, lng);
         initMiniMap(lat, lng);
         checkDuplicate(lat, lng);
+        EcoAPI.showToast('📍 Detected GPS: ' + lat.toFixed(4) + ', ' + lng.toFixed(4), 'success');
       },
-      function () {
+      function (err) {
         btn.classList.remove('btn--loading');
         btn.disabled = false;
-        EcoAPI.showToast('Could not access location. Please allow permission.', 'warning');
+        var msg = err.code === 1 ? 'Location permission denied. Please allow GPS access.' : 'Could not access location.';
+        EcoAPI.showToast(msg, 'warning');
         // Fallback to Pune centre
         var lat = 18.5204, lng = 73.8567;
         setCoords(lat, lng);
@@ -311,10 +331,16 @@
       var fd = new FormData(form);
       fd.set('before_image', photoFile);
 
-      // Auto-populate ward from Village if ward is left blank
-      var wardVal = el('reportWard') ? el('reportWard').value.trim() : '';
-      var villageVal = el('reportVillage') ? el('reportVillage').value.trim() : '';
-      if (!wardVal && villageVal) fd.set('ward', villageVal);
+      var stateVal   = el('reportState') ? el('reportState').value : 'Maharashtra';
+      var distVal    = el('reportDistrict') ? el('reportDistrict').value : 'Pune';
+      var talukaVal  = el('reportTaluka') ? el('reportTaluka').value.trim() : 'City Center';
+      var villageVal = el('reportVillage') ? el('reportVillage').value.trim() : 'General Area';
+
+      fd.set('state', stateVal);
+      fd.set('district', distVal);
+      fd.set('taluka', talukaVal);
+      fd.set('village', villageVal);
+      fd.set('ward', villageVal);
 
       EcoAPI.createReport(fd)
         .then(function (res) {
@@ -335,9 +361,10 @@
                 '</div>' +
               '</div>' +
               '<p class="ticket-success-meta">' +
-                'Complainant: <strong>' + EcoAPI.escHtml(rep.complainant_name || nameVal) + '</strong> &nbsp;|&nbsp; ' +
-                'District: <strong>' + EcoAPI.escHtml(rep.district || 'Pune') + '</strong> &nbsp;|&nbsp; ' +
-                'Taluka: <strong>' + EcoAPI.escHtml(rep.taluka || 'Pune City') + '</strong>' +
+                'State: <strong>' + EcoAPI.escHtml(rep.state || stateVal) + '</strong> &nbsp;|&nbsp; ' +
+                'District: <strong>' + EcoAPI.escHtml(rep.district || distVal) + '</strong> &nbsp;|&nbsp; ' +
+                'Taluka: <strong>' + EcoAPI.escHtml(rep.taluka || talukaVal) + '</strong> &nbsp;|&nbsp; ' +
+                'Area: <strong>' + EcoAPI.escHtml(rep.village || villageVal) + '</strong>' +
               '</p>' +
               '<p class="ticket-success-info">' +
                 'Your complaint has been queued for municipal ward inspection. You can track live updates, verification status, and cleanup photos in the tracking portal.' +
@@ -441,7 +468,7 @@
     if (initialized) return;
     initialized = true;
 
-    setupDistrictTaluka();
+    setupStateDistrict();
     if (el('detectLocation')) el('detectLocation').addEventListener('click', detectLocation);
     setupDropzone();
     setupCharCounter();

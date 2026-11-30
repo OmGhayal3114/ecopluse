@@ -24,6 +24,7 @@ router.get('/track/:ticketNumber',    ctrl.trackTicket);
 // ── Single report ────────────────────────────────────────────────────────────
 router.get('/:id',                    ctrl.getReportById);
 router.post('/:id/confirm',           ctrl.confirmReport);
+router.post('/:id/citizen-verify',    ctrl.citizenVerifyReport);
 
 // ── Protected Resolution & Triage: Authority Officers ──────────────────────
 router.patch('/:id/status',  requireAuthority, ctrl.updateReportStatus);

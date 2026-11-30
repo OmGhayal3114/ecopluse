@@ -332,6 +332,41 @@ async function memQuery(sql, args = []) {
     return [{ affectedRows: rep ? 1 : 0 }];
   }
 
+  // 10b. UPDATE reports SET citizen_verified ...
+  if (norm.includes('set citizen_verified')) {
+    if (norm.includes('disputed')) {
+      const [feedback, disputeAudit, id] = args;
+      const rep = memReports.find(r => r.id === Number(id));
+      if (rep) {
+        rep.citizen_verified = 'Disputed';
+        rep.status = 'In Progress';
+        rep.reopen_count = (rep.reopen_count || 0) + 1;
+        rep.citizen_feedback = feedback;
+        rep.resolution_notes = (rep.resolution_notes || '') + disputeAudit;
+      }
+      return [{ affectedRows: rep ? 1 : 0 }];
+    } else {
+      const [feedback, id] = args;
+      const rep = memReports.find(r => r.id === Number(id));
+      if (rep) {
+        rep.citizen_verified = 'Confirmed';
+        rep.citizen_feedback = feedback;
+      }
+      return [{ affectedRows: rep ? 1 : 0 }];
+    }
+  }
+
+  // 10c. UPDATE reports SET status = ?, resolution_notes = CONCAT...
+  if (norm.includes('set status = ?,') && norm.includes('resolution_notes = concat')) {
+    const [status, updatedNotes, id] = args;
+    const rep = memReports.find(r => r.id === Number(id));
+    if (rep) {
+      rep.status = status;
+      rep.resolution_notes = (rep.resolution_notes ? rep.resolution_notes + '\n' : '') + updatedNotes;
+    }
+    return [{ affectedRows: rep ? 1 : 0 }];
+  }
+
   // 11. Analytics KPI summary
   if (norm.includes('COUNT(*) AS total') && norm.includes('resolution_rate')) {
     const total = memReports.length;

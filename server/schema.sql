@@ -20,6 +20,7 @@ CREATE TABLE IF NOT EXISTS reports (
                       'Industrial Smoke',
                       'Illegal Dumping'
                     )            NOT NULL,
+  state             VARCHAR(100) NULL         DEFAULT 'Maharashtra',
   district          VARCHAR(100) NULL         DEFAULT 'Pune',
   taluka            VARCHAR(100) NULL         DEFAULT 'Pune City',
   village           VARCHAR(100) NULL         DEFAULT NULL,
@@ -35,6 +36,13 @@ CREATE TABLE IF NOT EXISTS reports (
                       'In Progress',
                       'Resolved'
                     )            NOT NULL     DEFAULT 'Reported',
+  citizen_verified  ENUM(
+                      'Pending',
+                      'Confirmed',
+                      'Disputed'
+                    )            NOT NULL     DEFAULT 'Pending',
+  citizen_feedback  TEXT         NULL         DEFAULT NULL,
+  reopen_count      INT          NOT NULL     DEFAULT 0,
   confirmations     INT          NOT NULL     DEFAULT 1,
   exif_verified     BOOLEAN      NOT NULL     DEFAULT FALSE,
   exif_timestamp    DATETIME     NULL         DEFAULT NULL,

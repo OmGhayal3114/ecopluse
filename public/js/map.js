@@ -319,15 +319,19 @@
       zoomControl: true,
     });
 
-    // Dark CartoDB tile layer
-    L.tileLayer('https://{s}.basemaps.cartocdn.com/dark_matter/{z}/{x}/{y}{r}.png', {
-      attribution: '&copy; <a href="https://www.openstreetmap.org/">OSM</a> &copy; <a href="https://carto.com/">CARTO</a>',
+    // High-visibility standard OpenStreetMap tile layer
+    L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+      attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors',
       maxZoom: 19,
     }).addTo(map);
 
     markersLayer = L.layerGroup().addTo(map);
 
     loadReports();
+
+    // ── Current user location marker reference ─────────────────────────────
+    var userLocationMarker = null;
+    var userAccuracyCircle = null;
 
     // ── Heatmap toggle ─────────────────────────────────────────────────────
     var toggle  = document.getElementById('heatmapToggle');
@@ -364,18 +368,53 @@
       cb.addEventListener('change', loadReports);
     });
 
-    // ── Locate me FAB ──────────────────────────────────────────────────────
+    // ── Locate me FAB (Visual Current Location Radar Marker) ────────────────
     document.getElementById('locateMe').addEventListener('click', function () {
       if (!navigator.geolocation) {
         EcoAPI.showToast('Geolocation not supported by your browser.', 'warning');
         return;
       }
+
+      var btn = document.getElementById('locateMe');
+      if (btn) btn.style.opacity = '0.6';
+
       navigator.geolocation.getCurrentPosition(
         function (pos) {
-          map.flyTo([pos.coords.latitude, pos.coords.longitude], 15, { duration: 1 });
+          if (btn) btn.style.opacity = '1';
+          var lat = pos.coords.latitude;
+          var lng = pos.coords.longitude;
+          var acc = pos.coords.accuracy || 60;
+
+          if (userLocationMarker) map.removeLayer(userLocationMarker);
+          if (userAccuracyCircle) map.removeLayer(userAccuracyCircle);
+
+          userAccuracyCircle = L.circle([lat, lng], {
+            radius: acc,
+            color: '#2563EB',
+            fillColor: '#93C5FD',
+            fillOpacity: 0.25,
+            weight: 1.5
+          }).addTo(map);
+
+          var userIcon = L.divIcon({
+            className: '',
+            html: '<div class="ep-current-location-marker"><div class="ep-current-location-radar"></div><div class="ep-current-location-dot"></div></div>',
+            iconSize: [28, 28],
+            iconAnchor: [14, 14]
+          });
+
+          userLocationMarker = L.marker([lat, lng], { icon: userIcon }).addTo(map);
+          userLocationMarker.bindPopup('<b>📍 Your Current Location</b><br>Accuracy radius: ~' + Math.round(acc) + ' m').openPopup();
+
+          map.flyTo([lat, lng], 15, { duration: 1.2 });
+          EcoAPI.showToast('📍 Located your current position!', 'success');
         },
-        function () { EcoAPI.showToast('Could not obtain location.', 'warning'); },
-        { timeout: 8000 }
+        function (err) {
+          if (btn) btn.style.opacity = '1';
+          var msg = err.code === 1 ? 'Location permission denied by browser.' : 'Could not obtain GPS location.';
+          EcoAPI.showToast(msg, 'warning');
+        },
+        { timeout: 10000, enableHighAccuracy: true }
       );
     });
 
@@ -400,7 +439,12 @@
   // ── View activation hook ─────────────────────────────────────────────────
   document.addEventListener('viewActivated', function (e) {
     if (e.detail === 'map') {
-      initMap();
+      if (!mapInited) initMap();
+      else if (map) {
+        setTimeout(function () {
+          map.invalidateSize();
+        }, 200);
+      }
     }
   });
 

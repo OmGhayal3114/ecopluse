@@ -1096,6 +1096,14 @@ body {
 }
 @media (max-width: 700px) { .form-grid-3 { grid-template-columns: 1fr; } }
 
+.form-grid-4 {
+  display: grid;
+  grid-template-columns: 1.1fr 1.1fr 1fr 1fr;
+  gap: 14px;
+}
+@media (max-width: 900px) { .form-grid-4 { grid-template-columns: 1fr 1fr; } }
+@media (max-width: 550px) { .form-grid-4 { grid-template-columns: 1fr; } }
+
 /* ── Ticket Success Banner ─────────────────────────────────── */
 .form-feedback--ticket-success {
   background: transparent !important;
@@ -1503,6 +1511,125 @@ body {
 }
 .track-photo-card--verified {
   border-color: var(--emerald);
+}
+
+/* ── Citizen Ground-Truth Verification Card ───────────────────── */
+.citizen-audit-card {
+  background: #ffffff;
+  border: 2px dashed #CBD5E1;
+  border-radius: var(--radius-md);
+  padding: 20px;
+  margin-top: 18px;
+  box-shadow: 0 2px 8px rgba(0,0,0,0.04);
+}
+.citizen-audit-card--confirmed {
+  border: 1.5px solid var(--emerald);
+  background: var(--emerald-l);
+}
+.citizen-audit-card--disputed {
+  border: 1.5px solid var(--crimson);
+  background: var(--crimson-l);
+}
+.citizen-audit-card__header {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  margin-bottom: 14px;
+}
+.citizen-audit-icon {
+  font-size: 24px;
+}
+.citizen-audit-title {
+  font-size: 15px;
+  font-weight: 800;
+  color: var(--slate-900);
+}
+.citizen-audit-subtitle {
+  font-size: 13px;
+  color: var(--slate-600);
+  margin-top: 2px;
+}
+.citizen-audit-actions {
+  display: flex;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.citizen-audit-status {
+  font-size: 14px;
+  font-weight: 700;
+  margin-bottom: 6px;
+}
+.citizen-audit-text {
+  font-size: 13px;
+  color: var(--slate-700);
+  line-height: 1.5;
+}
+.citizen-audit-notice {
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--crimson-d);
+  margin-top: 6px;
+}
+
+/* ── Live Map Current Location Radar Animation ─────────────────── */
+.ep-current-location-marker {
+  position: relative;
+  width: 28px;
+  height: 28px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.ep-current-location-dot {
+  width: 14px;
+  height: 14px;
+  background: #2563EB;
+  border: 2.5px solid #ffffff;
+  border-radius: 50%;
+  box-shadow: 0 0 6px rgba(0,0,0,0.4);
+  z-index: 2;
+}
+.ep-current-location-radar {
+  position: absolute;
+  width: 28px;
+  height: 28px;
+  background: rgba(37, 99, 235, 0.35);
+  border-radius: 50%;
+  animation: epRadarPulse 1.8s infinite ease-out;
+  z-index: 1;
+}
+@keyframes epRadarPulse {
+  0% { transform: scale(0.6); opacity: 1; }
+  100% { transform: scale(2.2); opacity: 0; }
+}
+
+.ep-locate-pin {
+  position: relative;
+  width: 36px;
+  height: 36px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.ep-locate-pin__core {
+  font-size: 26px;
+  filter: drop-shadow(0 2px 4px rgba(0,0,0,0.4));
+  z-index: 2;
+  cursor: grab;
+}
+.ep-locate-pin__pulse {
+  position: absolute;
+  bottom: 4px;
+  width: 22px;
+  height: 10px;
+  background: rgba(239, 68, 68, 0.35);
+  border-radius: 50%;
+  animation: epPinBounce 1.5s infinite ease-in-out;
+  z-index: 1;
+}
+@keyframes epPinBounce {
+  0%, 100% { transform: scale(1); opacity: 0.7; }
+  50% { transform: scale(1.6); opacity: 0.2; }
 }
 
 .track-photo-card__label {

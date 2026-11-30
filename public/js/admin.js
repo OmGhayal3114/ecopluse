@@ -173,13 +173,18 @@
           : '<span style="color:var(--amber-d);font-size:12px;font-weight:600;">🚚 In Field Action</span>';
       }
 
+      var statusBadge = '<span class="status-badge status-badge--' + statusCls + '">' + EcoAPI.escHtml(r.status) + '</span>';
+      if (r.citizen_verified === 'Disputed') {
+        statusBadge += '<br><span style="display:inline-block;font-size:10px;background:#FEE2E2;color:#DC2626;padding:2px 6px;border-radius:4px;font-weight:700;margin-top:3px;border:1px solid #FCA5A5;">⚠️ REOPENED BY CITIZEN</span>';
+      }
+
       return (
         '<tr>' +
           '<td><span class="severity-score ' + sevCls + '">' + sev + '</span></td>' +
           '<td style="max-width:200px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;" title="' + EcoAPI.escHtml(r.title) + '">' + EcoAPI.escHtml(r.title.slice(0, 50)) + (r.title.length > 50 ? '…' : '') + '</td>' +
           '<td>' + EcoAPI.categoryEmoji(r.category) + ' ' + EcoAPI.escHtml(r.category) + '</td>' +
-          '<td>' + EcoAPI.escHtml(r.ward) + '</td>' +
-          '<td><span class="status-badge status-badge--' + statusCls + '">' + EcoAPI.escHtml(r.status) + '</span></td>' +
+          '<td>' + EcoAPI.escHtml(r.district || r.ward) + ' &bull; ' + EcoAPI.escHtml(r.ward) + '</td>' +
+          '<td>' + statusBadge + '</td>' +
           '<td style="font-family:var(--font-mono);">' + age + 'd</td>' +
           '<td style="font-family:var(--font-mono);">' + aqi + '</td>' +
           '<td>' + actionBtns + '</td>' +
@@ -283,7 +288,12 @@
         ' &nbsp;|&nbsp; 📍 ' + EcoAPI.escHtml(report.ward) +
         ' &nbsp;|&nbsp; 🗳 ' + report.confirmations + ' confirmations' +
         ' &nbsp;|&nbsp; Reported: ' + EcoAPI.daysAgo(report.created_at) + '<br>' +
-        '<small style="color:var(--emerald-d);font-weight:600;">Resolving Official: ' + EcoAPI.escHtml(officer.name) + ' (' + EcoAPI.escHtml(officer.id) + ')</small>';
+        '<small style="color:var(--emerald-d);font-weight:600;">Resolving Official: ' + EcoAPI.escHtml(officer.name) + ' (' + EcoAPI.escHtml(officer.id) + ')</small>' +
+        (report.citizen_verified === 'Disputed'
+          ? '<div style="margin-top:8px;padding:8px 10px;background:#FEF2F2;border:1px solid #FECACA;border-radius:6px;color:#991B1B;font-size:11.5px;">' +
+            '⚠️ <strong>Reopened by Citizen Audit:</strong> ' + EcoAPI.escHtml(report.citizen_feedback || 'Work reported not done on-site.') +
+            '</div>'
+          : '');
 
       var beforeImg = el('modalBeforeImg');
       beforeImg.src = report.before_image_url || '';

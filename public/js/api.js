@@ -137,6 +137,15 @@
     });
   }
 
+  /** POST /reports/:id/citizen-verify (Citizen confirms or disputes work completion) */
+  function citizenVerifyReport(id, confirmation, feedback) {
+    return request('/reports/' + id + '/citizen-verify', {
+      method:  'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body:    JSON.stringify({ confirmation: confirmation, feedback: feedback }),
+    });
+  }
+
   /** PATCH /reports/:id/status (Authority: updates status to In Progress with field notes) */
   function updateReportStatus(id, status, notes) {
     return request('/reports/' + id + '/status', {
@@ -254,6 +263,7 @@
     var dateStr  = data.created_at ? formatDate(data.created_at) : new Date().toLocaleString('en-IN');
     var catEmoji = categoryEmoji(data.category);
     var category = escHtml(data.category || 'Environmental Grievance');
+    var state    = escHtml(data.state || 'Maharashtra');
     var district = escHtml(data.district || 'Pune');
     var taluka   = escHtml(data.taluka || data.ward || 'Pune City');
     var village  = escHtml(data.village || data.ward || 'N/A');
@@ -330,9 +340,10 @@
 '      <div class="grid">' +
 '        <div class="item"><div class="item-label">Complainant Name</div><div class="item-value">' + complainant + '</div></div>' +
 '        <div class="item"><div class="item-label">Contact Number</div><div class="item-value">' + contact + '</div></div>' +
+'        <div class="item"><div class="item-label">State / UT</div><div class="item-value">' + state + '</div></div>' +
 '        <div class="item"><div class="item-label">District</div><div class="item-value">' + district + '</div></div>' +
-'        <div class="item"><div class="item-label">Taluka</div><div class="item-value">' + taluka + '</div></div>' +
-'        <div class="item"><div class="item-label">Village / Ward</div><div class="item-value">' + village + '</div></div>' +
+'        <div class="item"><div class="item-label">Taluka / Zone</div><div class="item-value">' + taluka + '</div></div>' +
+'        <div class="item"><div class="item-label">Village / Locality</div><div class="item-value">' + village + '</div></div>' +
 '        <div class="item"><div class="item-label">Registration Date & Time</div><div class="item-value">' + dateStr + '</div></div>' +
 '      </div>' +
 '      <div class="section-title">Incident Particulars</div>' +
@@ -392,6 +403,7 @@
     createReport:  createReport,
     analyzeImage:  analyzeImage,
     confirmReport: confirmReport,
+    citizenVerifyReport: citizenVerifyReport,
     updateReportStatus: updateReportStatus,
     resolveReport: resolveReport,
     getAnalytics:  getAnalytics,

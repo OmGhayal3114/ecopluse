@@ -237,44 +237,30 @@
 
           <!-- ── Section 2: Administrative Jurisdiction ───────────────── -->
           <div class="form-block">
-            <h3 class="form-block__title">🏛️ Jurisdiction & Location Details</h3>
-            <div class="form-grid-3">
+            <h3 class="form-block__title">🏛️ Jurisdiction & Location Details (All-India)</h3>
+            <div class="form-grid-4">
+              <div class="form-section">
+                <label class="form-label required" for="reportState">State / UT</label>
+                <select class="select-input" id="reportState" name="state" required>
+                  <option value="">— Select State / UT —</option>
+                </select>
+              </div>
               <div class="form-section">
                 <label class="form-label required" for="reportDistrict">District</label>
                 <select class="select-input" id="reportDistrict" name="district" required>
-                  <option value="Pune" selected>Pune</option>
-                  <option value="Mumbai Suburban">Mumbai Suburban</option>
-                  <option value="Mumbai City">Mumbai City</option>
-                  <option value="Thane">Thane</option>
-                  <option value="Navi Mumbai">Navi Mumbai</option>
+                  <option value="">— Select State First —</option>
                 </select>
               </div>
               <div class="form-section">
-                <label class="form-label required" for="reportTaluka">Taluka / Zone</label>
-                <select class="select-input" id="reportTaluka" name="taluka" required>
-                  <option value="Haveli" selected>Haveli</option>
-                  <option value="Pune City">Pune City</option>
-                  <option value="Mulshi">Mulshi</option>
-                  <option value="Baramati">Baramati</option>
-                  <option value="Khed">Khed</option>
-                  <option value="Shirur">Shirur</option>
-                  <option value="Maval">Maval</option>
-                </select>
+                <label class="form-label required" for="reportTaluka">Taluka / Tehsil / Zone</label>
+                <input class="form-input" type="text" id="reportTaluka" name="taluka"
+                       placeholder="e.g. Haveli, Tehsil, North Zone" maxlength="100" required />
               </div>
               <div class="form-section">
-                <label class="form-label required" for="reportVillage">Village / Area / Ward</label>
+                <label class="form-label required" for="reportVillage">Village / Locality / Ward</label>
                 <input class="form-input" type="text" id="reportVillage" name="village"
-                       placeholder="e.g. Kothrud, Baner, Hinjawadi" list="wardSuggestions" required />
-                <datalist id="wardSuggestions">
-                  <option value="Kothrud" /><option value="Baner" /><option value="Hinjawadi" />
-                  <option value="Hadapsar" /><option value="Viman Nagar" /><option value="Shivajinagar" />
-                  <option value="Pimpri" /><option value="Yerawada" /><option value="Kondhwa" />
-                  <option value="Kharadi" /><option value="Dharavi" /><option value="Deonar" />
-                  <option value="Marine Lines" /><option value="Turbhe" /><option value="Malad" />
-                  <option value="Bandra Kurla Complex" /><option value="Taloja" /><option value="Kharghar" />
-                  <option value="Thane West" />
-                </datalist>
-                <input type="hidden" id="reportWard" name="ward" value="Kothrud" />
+                       placeholder="e.g. Sector 14, Main Market, Ward 5" maxlength="100" required />
+                <input type="hidden" id="reportWard" name="ward" value="" />
               </div>
             </div>
           </div>
@@ -714,6 +700,7 @@
 
   <!-- App modules -->
   <script src="/js/api.js"></script>
+  <script src="/js/india-locations.js"></script>
   <script src="/js/map.js"></script>
   <script src="/js/report.js"></script>
   <script src="/js/track.js"></script>

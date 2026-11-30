@@ -89,6 +89,48 @@
         '</div>';
     }
 
+    // ── Citizen Ground-Truth Verification ────────────────────────────────────
+    var citizenAuditHtml = '';
+    if (data.status === 'Resolved' || data.citizen_verified === 'Disputed' || data.citizen_verified === 'Confirmed') {
+      if (data.citizen_verified === 'Confirmed') {
+        citizenAuditHtml =
+          '<div class="citizen-audit-card citizen-audit-card--confirmed">' +
+            '<div class="citizen-audit-status">✅ <strong>Citizen Ground Audit: Confirmed Completed</strong></div>' +
+            '<p class="citizen-audit-text">' + EcoAPI.escHtml(data.citizen_feedback || 'Residents confirmed that the area was cleaned and problem was resolved on ground.') + '</p>' +
+          '</div>';
+      } else if (data.citizen_verified === 'Disputed') {
+        citizenAuditHtml =
+          '<div class="citizen-audit-card citizen-audit-card--disputed">' +
+            '<div class="citizen-audit-status">⚠️ <strong>Citizen Ground Audit: Work Reported NOT Done</strong></div>' +
+            '<p class="citizen-audit-text"><strong>Citizen Contest Remarks:</strong> ' + EcoAPI.escHtml(data.citizen_feedback || 'Work was not completed on-site.') + '</p>' +
+            '<div class="citizen-audit-notice">🚨 This grievance has been reopened and queued for mandatory municipal re-inspection! (Reopen count: ' + (data.reopen_count || 1) + ')</div>' +
+          '</div>';
+      } else {
+        citizenAuditHtml =
+          '<div class="citizen-audit-card" id="citizenAuditBox">' +
+            '<div class="citizen-audit-card__header">' +
+              '<span class="citizen-audit-icon">🗳️</span>' +
+              '<div>' +
+                '<div class="citizen-audit-title">Citizen Ground-Truth Verification</div>' +
+                '<div class="citizen-audit-subtitle">Municipal authority has reported this grievance as resolved. Has the work actually been completed on ground?</div>' +
+              '</div>' +
+            '</div>' +
+            '<div class="citizen-audit-actions" id="auditActionBtns">' +
+              '<button type="button" class="btn btn--emerald btn--md" id="btnConfirmWorkDone">👍 Yes, Work is Done & Cleaned</button>' +
+              '<button type="button" class="btn btn--crimson btn--md" id="btnDisputeWorkNotDone">👎 No, Work Not Done (Dispute / Reopen)</button>' +
+            '</div>' +
+            '<div id="disputeFormBox" hidden style="margin-top:14px;">' +
+              '<label class="form-label required" style="font-size:12px;font-weight:700;">Please describe what is still not resolved:</label>' +
+              '<textarea class="form-textarea" id="disputeReasonInput" rows="2" placeholder="e.g. Garbage was left behind, burning resumed, dust is still blowing..."></textarea>' +
+              '<div style="display:flex;gap:8px;margin-top:8px;">' +
+                '<button type="button" class="btn btn--crimson btn--sm" id="btnSubmitDispute">Submit Contest & Reopen Ticket</button>' +
+                '<button type="button" class="btn btn--ghost btn--sm" id="btnCancelDispute">Cancel</button>' +
+              '</div>' +
+            '</div>' +
+          '</div>';
+      }
+    }
+
     container.innerHTML =
       '<div class="ticket-card">' +
         // Card Header
@@ -116,20 +158,24 @@
           renderTimeline(timeline, data.status) +
         '</div>' +
 
-        // Details grid (District, Taluka, Village, Citizen)
+        // Details grid (State, District, Taluka, Village, Citizen)
         '<div class="ticket-card__section">' +
           '<h3 class="ticket-card__section-title">Administrative & Jurisdiction Details</h3>' +
           '<div class="ticket-info-grid">' +
+            '<div class="ticket-info-item">' +
+              '<span class="ticket-info-label">State / UT</span>' +
+              '<span class="ticket-info-val">' + EcoAPI.escHtml(data.state || 'Maharashtra') + '</span>' +
+            '</div>' +
             '<div class="ticket-info-item">' +
               '<span class="ticket-info-label">District</span>' +
               '<span class="ticket-info-val">' + EcoAPI.escHtml(data.district || 'Pune') + '</span>' +
             '</div>' +
             '<div class="ticket-info-item">' +
-              '<span class="ticket-info-label">Taluka</span>' +
+              '<span class="ticket-info-label">Taluka / Zone</span>' +
               '<span class="ticket-info-val">' + EcoAPI.escHtml(data.taluka || data.ward) + '</span>' +
             '</div>' +
             '<div class="ticket-info-item">' +
-              '<span class="ticket-info-label">Village / Ward</span>' +
+              '<span class="ticket-info-label">Village / Locality</span>' +
               '<span class="ticket-info-val">' + EcoAPI.escHtml(data.village || data.ward) + '</span>' +
             '</div>' +
             '<div class="ticket-info-item">' +
@@ -164,6 +210,7 @@
         // Photos & Resolution
         photosHtml +
         resolutionHtml +
+        citizenAuditHtml +
 
       '</div>';
 
@@ -213,6 +260,63 @@
           'Track status: ' + window.location.origin
         );
         window.open('https://api.whatsapp.com/send?text=' + text, '_blank');
+      });
+    }
+
+    // ── Citizen Ground Verification Handlers ─────────────────────────────────
+    var btnConfirm = el('btnConfirmWorkDone');
+    if (btnConfirm) {
+      btnConfirm.addEventListener('click', function () {
+        btnConfirm.disabled = true;
+        EcoAPI.citizenVerifyReport(data.id, 'yes', 'Citizen confirmed work is completed.')
+          .then(function (res) {
+            EcoAPI.showToast(res.message, 'success');
+            loadTicket(data.ticket_number || data.id);
+          })
+          .catch(function (err) {
+            btnConfirm.disabled = false;
+            EcoAPI.showToast(err.message || 'Could not record verification.', 'error');
+          });
+      });
+    }
+
+    var btnDispute = el('btnDisputeWorkNotDone');
+    var disputeBox = el('disputeFormBox');
+    if (btnDispute && disputeBox) {
+      btnDispute.addEventListener('click', function () {
+        disputeBox.removeAttribute('hidden');
+        if (el('auditActionBtns')) el('auditActionBtns').style.display = 'none';
+      });
+    }
+
+    var btnCancel = el('btnCancelDispute');
+    if (btnCancel && disputeBox) {
+      btnCancel.addEventListener('click', function () {
+        disputeBox.setAttribute('hidden', '');
+        if (el('auditActionBtns')) el('auditActionBtns').style.display = '';
+      });
+    }
+
+    var btnSubmitDispute = el('btnSubmitDispute');
+    if (btnSubmitDispute) {
+      btnSubmitDispute.addEventListener('click', function () {
+        var reason = el('disputeReasonInput') ? el('disputeReasonInput').value.trim() : '';
+        if (!reason) {
+          EcoAPI.showToast('Please state what is still not completed.', 'warning');
+          return;
+        }
+        btnSubmitDispute.disabled = true;
+        btnSubmitDispute.textContent = 'Submitting...';
+        EcoAPI.citizenVerifyReport(data.id, 'no', reason)
+          .then(function (res) {
+            EcoAPI.showToast(res.message, 'success', 5000);
+            loadTicket(data.ticket_number || data.id);
+          })
+          .catch(function (err) {
+            btnSubmitDispute.disabled = false;
+            btnSubmitDispute.textContent = 'Submit Contest & Reopen Ticket';
+            EcoAPI.showToast(err.message || 'Could not submit dispute.', 'error');
+          });
       });
     }
   }
