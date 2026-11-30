@@ -8,34 +8,62 @@ require('dotenv').config({ path: require('path').join(__dirname, '../../.env') }
 
 const SECRET = process.env.JWT_SECRET || 'ecopulse-civic-secret-key-2026';
 
-// Registered municipal authority officers for testing and official operations
+// Registered municipal authority officers categorized by administrative level
 const OFFICERS = [
+  // ── Level 1: Ward Level (Field Sanitary & Pollution Inspector) ────────────
   {
-    id: 'PMC-7041',
+    id: 'WARD-4101',
+    name: 'Sachin K. Jadhav',
+    email: 'ward.officer@pmc.gov.in',
+    password: 'Ward@EcoPulse2026',
+    level: 1,
+    level_name: 'Level 1 — Ward Inspector',
+    department: 'Ward Sanitary & Field Inspection Cell',
+    designation: 'Ward Field Inspector (L1)',
+    jurisdiction: 'Kothrud, Baner, Swargate Wards',
+    badge_color: '#3B82F6'
+  },
+
+  // ── Level 2: Taluka / Zonal Level (Assistant Municipal Commissioner) ──────
+  {
+    id: 'TALUKA-7041',
     name: 'Rajesh V. Patil',
     email: (process.env.AUTHORITY_EMAIL || 'officer@pmc.gov.in').toLowerCase(),
     password: process.env.AUTHORITY_PASSWORD || 'PMC@EcoPulse2026',
+    level: 2,
+    level_name: 'Level 2 — Taluka / Zonal Officer',
     department: 'Sanitation & Solid Waste Management',
-    designation: 'Senior Ward Officer',
-    jurisdiction: 'Pune Municipal Corporation (All Wards)'
+    designation: 'Taluka Executive Officer (L2)',
+    jurisdiction: 'Haveli Taluka & PMC Central Zone',
+    badge_color: '#F59E0B'
   },
+
+  // ── Level 3: District Level (District Environmental Commissioner / MPCB) ─
   {
-    id: 'BMC-3092',
-    name: 'Sunita M. Shinde',
-    email: 'inspector@mcgm.gov.in',
-    password: 'BMC@EcoPulse2026',
-    department: 'Pollution Control & Environment Cell',
-    designation: 'Zonal Environmental Inspector',
-    jurisdiction: 'Brihanmumbai Municipal Corporation (Mumbai Zones)'
+    id: 'DIST-9001',
+    name: 'Dr. Sunita M. Shinde, IAS',
+    email: 'district.head@maharashtra.gov.in',
+    password: 'District@EcoPulse2026',
+    level: 3,
+    level_name: 'Level 3 — District Commissioner',
+    department: 'Pollution Control & Environment Directorate',
+    designation: 'District Environmental Commissioner (L3)',
+    jurisdiction: 'District Collectorate & MMR Region',
+    badge_color: '#10B981'
   },
+
+  // ── Super Administrator (All Levels) ──────────────────────────────────────
   {
-    id: 'DEMO-001',
-    name: 'Municipal Field Officer (Demo)',
+    id: 'ADMIN-001',
+    name: 'Municipal Administrator (Demo)',
     email: 'admin',
     password: 'admin',
-    department: 'Municipal Operations',
-    designation: 'Authorized Inspector',
-    jurisdiction: 'Pune & Mumbai Central'
+    level: 3,
+    level_name: 'Level 3 — Super Authority',
+    department: 'Apex Municipal Operations Cell',
+    designation: 'Senior Authority Commissioner',
+    jurisdiction: 'All Districts & Wards',
+    badge_color: '#6366F1'
   }
 ];
 

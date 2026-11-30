@@ -449,16 +449,27 @@
               Sign In as Authority Officer
             </button>
 
-            <!-- Quick Auto-Fill for Testing -->
-            <div class="auth-demo-hint">
-              <div class="auth-demo-hint__row">
-                <span class="auth-demo-hint__title">⚡ Authorized Demo Credentials</span>
-                <button type="button" class="btn btn--ghost btn--sm" id="autoFillCredsBtn">Auto-fill</button>
+            <!-- Level-Wise Officer Quick Selector -->
+            <div class="auth-level-picker">
+              <div class="auth-level-picker__title">
+                <span>🏛️ Official Administrative Levels</span>
+                <small style="color:var(--slate-400);">Click level to select</small>
               </div>
-              <p class="auth-demo-hint__text">
-                <strong>Email:</strong> <code>officer@pmc.gov.in</code> &nbsp;•&nbsp; <strong>Pass:</strong> <code>PMC@EcoPulse2026</code><br>
-                <small>Or fast-login: <code>admin</code> / <code>admin</code></small>
-              </p>
+              <div class="auth-level-pills">
+                <button type="button" class="auth-level-pill" id="pillLevel1" data-level="1" data-email="ward.officer@pmc.gov.in" data-pass="Ward@EcoPulse2026">
+                  🏢 L1: Ward Inspector
+                </button>
+                <button type="button" class="auth-level-pill" id="pillLevel2" data-level="2" data-email="officer@pmc.gov.in" data-pass="PMC@EcoPulse2026">
+                  🏛️ L2: Taluka Officer
+                </button>
+                <button type="button" class="auth-level-pill" id="pillLevel3" data-level="3" data-email="district.head@maharashtra.gov.in" data-pass="District@EcoPulse2026">
+                  🛡️ L3: District Head
+                </button>
+              </div>
+              <div style="display:flex;justify-content:space-between;align-items:center;margin-top:8px;">
+                <span style="font-size:11px;color:var(--slate-500);">Fast Super Admin: <code>admin</code> / <code>admin</code></span>
+                <button type="button" class="btn btn--ghost btn--xs" id="autoFillCredsBtn">Fast Demo</button>
+              </div>
             </div>
 
             <div class="form-feedback" id="authFeedback" hidden role="alert" aria-live="polite"></div>
@@ -477,8 +488,11 @@
           <div class="officer-banner__profile">
             <span class="officer-banner__avatar">👮‍♂️</span>
             <div class="officer-banner__details">
-              <div class="officer-banner__name" id="officerNameDisplay">Officer Rajesh V. Patil</div>
-              <div class="officer-banner__meta" id="officerMetaDisplay">PMC-7041 • Sanitation & Solid Waste Management (Pune Municipal Corp)</div>
+              <div style="display:flex;align-items:center;gap:8px;margin-bottom:2px;">
+                <div class="officer-banner__name" id="officerNameDisplay">Officer Rajesh V. Patil</div>
+                <span id="officerLevelBadgeDisplay" class="officer-level-badge officer-level-badge--l2">Level 2 — Taluka Officer</span>
+              </div>
+              <div class="officer-banner__meta" id="officerMetaDisplay">TALUKA-7041 • Sanitation & Solid Waste Management (Pune Municipal Corp)</div>
             </div>
           </div>
           <button class="btn btn--ghost btn--sm" id="officerLogoutBtn">

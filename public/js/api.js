@@ -137,6 +137,15 @@
     });
   }
 
+  /** PATCH /reports/:id/status (Authority: updates status to In Progress with field notes) */
+  function updateReportStatus(id, status, notes) {
+    return request('/reports/' + id + '/status', {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ status: status, notes: notes })
+    });
+  }
+
   /** PATCH /reports/:id/resolve (FormData with after_image + resolution_notes) */
   function resolveReport(id, formData) {
     return request('/reports/' + id + '/resolve', { method: 'PATCH', body: formData });
@@ -383,6 +392,7 @@
     createReport:  createReport,
     analyzeImage:  analyzeImage,
     confirmReport: confirmReport,
+    updateReportStatus: updateReportStatus,
     resolveReport: resolveReport,
     getAnalytics:  getAnalytics,
     getReportById: getReportById,

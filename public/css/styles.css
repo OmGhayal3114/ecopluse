@@ -706,6 +706,80 @@ body {
   color: var(--slate-600);
 }
 
+/* ── Officer Level Badges & Hierarchy ───────────────────────── */
+.officer-level-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 8px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.4px;
+}
+.officer-level-badge--l1 {
+  background: #EFF6FF;
+  color: #1D4ED8;
+  border: 1px solid #BFDBFE;
+}
+.officer-level-badge--l2 {
+  background: #FFFBEB;
+  color: #B45309;
+  border: 1px solid #FDE68A;
+}
+.officer-level-badge--l3 {
+  background: #ECFDF5;
+  color: #047857;
+  border: 1px solid #A7F3D0;
+}
+
+.auth-level-picker {
+  margin-top: 14px;
+  padding: 12px;
+  background: #F8FAFC;
+  border: 1px solid var(--slate-200);
+  border-radius: var(--radius-sm);
+}
+.auth-level-picker__title {
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--slate-600);
+  text-transform: uppercase;
+  margin-bottom: 8px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+.auth-level-pills {
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+.auth-level-pill {
+  flex: 1;
+  min-width: 95px;
+  padding: 7px 6px;
+  font-size: 11px;
+  font-weight: 600;
+  border: 1px solid var(--slate-300);
+  border-radius: var(--radius-sm);
+  background: #ffffff;
+  cursor: pointer;
+  text-align: center;
+  transition: all .15s ease;
+  font-family: inherit;
+}
+.auth-level-pill:hover {
+  background: var(--slate-100);
+  border-color: var(--slate-400);
+}
+.auth-level-pill.active {
+  background: var(--slate-900);
+  color: #ffffff;
+  border-color: var(--slate-900);
+}
+
 .admin-container { padding: 28px 24px 60px; }
 
 .page-header {

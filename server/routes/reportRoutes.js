@@ -25,7 +25,8 @@ router.get('/track/:ticketNumber',    ctrl.trackTicket);
 router.get('/:id',                    ctrl.getReportById);
 router.post('/:id/confirm',           ctrl.confirmReport);
 
-// ── Protected Resolution: Authority Officer Only ─────────────────────────────
+// ── Protected Resolution & Triage: Authority Officers ──────────────────────
+router.patch('/:id/status',  requireAuthority, ctrl.updateReportStatus);
 router.patch('/:id/resolve', requireAuthority, upload.single('after_image'), ctrl.resolveReport);
 
 module.exports = router;

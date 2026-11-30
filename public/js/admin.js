@@ -26,15 +26,20 @@
     var isAuth = EcoAPI.isAuthorityAuthenticated();
 
     if (isAuth) {
-      var officer = EcoAPI.getOfficer() || { name: 'Authorized Officer', id: 'PMC-7041', department: 'Sanitation Dept' };
+      var officer = EcoAPI.getOfficer() || { name: 'Authorized Officer', id: 'TALUKA-7041', department: 'Sanitation Dept', level: 2, level_name: 'Level 2 — Taluka Officer' };
       if (loginGate) loginGate.style.display = 'none';
       if (dashContent) dashContent.removeAttribute('hidden');
 
       if (el('officerNameDisplay')) {
-        el('officerNameDisplay').textContent = 'Officer ' + (officer.name || 'Rajesh V. Patil');
+        el('officerNameDisplay').textContent = (officer.name || 'Officer');
+      }
+      if (el('officerLevelBadgeDisplay')) {
+        var lvl = officer.level || 2;
+        el('officerLevelBadgeDisplay').className = 'officer-level-badge officer-level-badge--l' + lvl;
+        el('officerLevelBadgeDisplay').textContent = officer.level_name || ('Level ' + lvl + ' Officer');
       }
       if (el('officerMetaDisplay')) {
-        var meta = (officer.id || 'PMC-7041') + ' • ' + (officer.designation || 'Senior Ward Officer') + ' • ' + (officer.department || 'PMC');
+        var meta = (officer.id || 'TALUKA-7041') + ' • ' + (officer.designation || 'Zonal Officer') + ' • ' + (officer.jurisdiction || officer.department || 'PMC');
         el('officerMetaDisplay').textContent = meta;
       }
       loadReports();
@@ -51,12 +56,26 @@
     var autoFill = el('autoFillCredsBtn');
     var logoutBtn= el('officerLogoutBtn');
 
+    // Level-wise Quick Selectors
+    ['pillLevel1', 'pillLevel2', 'pillLevel3'].forEach(function(pillId) {
+      var pill = el(pillId);
+      if (!pill) return;
+      pill.addEventListener('click', function () {
+        document.querySelectorAll('.auth-level-pill').forEach(function(p) { p.classList.remove('active'); });
+        pill.classList.add('active');
+        if (el('authOfficerId')) el('authOfficerId').value = pill.getAttribute('data-email');
+        if (el('authPassword')) el('authPassword').value = pill.getAttribute('data-pass');
+        if (feedback) feedback.setAttribute('hidden', '');
+        EcoAPI.showToast(pill.textContent.trim() + ' credentials selected.', 'info', 1800);
+      });
+    });
+
     if (autoFill) {
       autoFill.addEventListener('click', function () {
-        if (el('authOfficerId')) el('authOfficerId').value = 'officer@pmc.gov.in';
-        if (el('authPassword')) el('authPassword').value = 'PMC@EcoPulse2026';
+        if (el('authOfficerId')) el('authOfficerId').value = 'admin';
+        if (el('authPassword')) el('authPassword').value = 'admin';
         if (feedback) feedback.setAttribute('hidden', '');
-        EcoAPI.showToast('Authorized PMC credentials populated.', 'info', 2000);
+        EcoAPI.showToast('Super-admin credentials populated.', 'info', 2000);
       });
     }
 
@@ -128,15 +147,32 @@
       return;
     }
 
+    var officer = EcoAPI.getOfficer() || { level: 2 };
+    var isL1 = officer.level === 1;
+    var isL2 = officer.level === 2;
+    var isL3 = officer.level === 3;
+
     tbody.innerHTML = reports.map(function (r) {
       var sev  = severity(r);
       var sevCls = sev >= 20 ? 'severity-score--high' : sev >= 10 ? 'severity-score--medium' : 'severity-score--low';
       var statusCls = r.status === 'Resolved' ? 'resolved' : r.status === 'In Progress' ? 'inprogress' : 'reported';
       var age  = EcoAPI.ageDays(r.created_at);
       var aqi  = r.aqi_reading !== null && r.aqi_reading !== undefined ? r.aqi_reading : '—';
-      var resolveBtn = r.status !== 'Resolved'
-        ? '<button class="btn btn--emerald btn--sm resolve-btn" data-id="' + r.id + '">Resolve</button>'
-        : '<span style="color:var(--emerald);font-size:12px;font-weight:600;">✓ Done</span>';
+      
+      var actionBtns = '';
+      if (r.status === 'Resolved') {
+        actionBtns = '<span style="color:var(--emerald-d);font-size:12px;font-weight:700;">✓ Audited & Closed</span>';
+      } else if (r.status === 'Reported') {
+        actionBtns = '<div style="display:flex;gap:6px;flex-wrap:wrap;">' +
+          '<button class="btn btn--secondary btn--sm dispatch-btn" data-id="' + r.id + '" title="Dispatch Ward Field Squad (Level 1/2)">🚚 Dispatch Squad</button>' +
+          (isL2 || isL3 ? '<button class="btn btn--emerald btn--sm resolve-btn" data-id="' + r.id + '">Resolve</button>' : '') +
+          '</div>';
+      } else if (r.status === 'In Progress') {
+        actionBtns = (isL2 || isL3)
+          ? '<button class="btn btn--emerald btn--sm resolve-btn" data-id="' + r.id + '">✅ Final Resolve & Audit</button>'
+          : '<span style="color:var(--amber-d);font-size:12px;font-weight:600;">🚚 In Field Action</span>';
+      }
+
       return (
         '<tr>' +
           '<td><span class="severity-score ' + sevCls + '">' + sev + '</span></td>' +
@@ -146,10 +182,30 @@
           '<td><span class="status-badge status-badge--' + statusCls + '">' + EcoAPI.escHtml(r.status) + '</span></td>' +
           '<td style="font-family:var(--font-mono);">' + age + 'd</td>' +
           '<td style="font-family:var(--font-mono);">' + aqi + '</td>' +
-          '<td>' + resolveBtn + '</td>' +
+          '<td>' + actionBtns + '</td>' +
         '</tr>'
       );
     }).join('');
+
+    // Attach dispatch button handlers
+    tbody.querySelectorAll('.dispatch-btn').forEach(function (btn) {
+      btn.addEventListener('click', function () {
+        var id = parseInt(btn.dataset.id, 10);
+        btn.disabled = true;
+        btn.textContent = 'Dispatching…';
+        EcoAPI.updateReportStatus(id, 'In Progress', 'Ward inspection conducted; field mitigation squad dispatched.')
+          .then(function (res) {
+            EcoAPI.showToast(res.message || 'Grievance marked In Progress! Squad dispatched.', 'success');
+            loadReports();
+            if (global.EcoMap) global.EcoMap.reload();
+          })
+          .catch(function (err) {
+            btn.disabled = false;
+            btn.textContent = '🚚 Dispatch Squad';
+            EcoAPI.showToast(err.message || 'Could not update status.', 'error');
+          });
+      });
+    });
 
     // Attach resolve button handlers
     tbody.querySelectorAll('.resolve-btn').forEach(function (btn) {

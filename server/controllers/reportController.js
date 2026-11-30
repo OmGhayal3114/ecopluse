@@ -317,6 +317,50 @@ async function confirmReport(req, res, next) {
 }
 
 /**
+ * PATCH /api/reports/:id/status
+ * Level-wise action: Updates status (e.g. 'In Progress') with field dispatch notes and officer audit.
+ */
+async function updateReportStatus(req, res, next) {
+  const id = parseInt(req.params.id, 10);
+  const { status, notes } = req.body;
+
+  if (!status || !['Reported', 'In Progress'].includes(status)) {
+    return res.status(400).json({ success: false, message: 'Valid status ("Reported", "In Progress") is required.' });
+  }
+
+  try {
+    const [reports] = await pool.query('SELECT * FROM reports WHERE id = ?', [id]);
+    if (!reports.length) return res.status(404).json({ success: false, message: 'Report not found.' });
+    if (reports[0].status === 'Resolved') {
+      return res.status(400).json({ success: false, message: 'Resolved grievances cannot be modified.' });
+    }
+
+    const officer = req.officer;
+    const officerAudit = officer
+      ? `\n[${officer.level_name || 'Officer'}: ${officer.name} (${officer.id}), ${officer.designation} — Field Squad Dispatched]`
+      : '';
+    const updatedNotes = notes ? (notes + officerAudit) : officerAudit.trim();
+
+    await pool.query(
+      `UPDATE reports
+       SET status = ?,
+           resolution_notes = CONCAT(COALESCE(resolution_notes, ''), '\n', ?)
+       WHERE id = ?`,
+      [status, updatedNotes, id]
+    );
+
+    const [updated] = await pool.query('SELECT * FROM reports WHERE id = ?', [id]);
+    res.json({
+      success: true,
+      message: `Status updated to ${status} by ${officer ? officer.name : 'Officer'}.`,
+      data: updated[0]
+    });
+  } catch (err) {
+    next(err);
+  }
+}
+
+/**
  * PATCH /api/reports/:id/resolve
  * Requires multipart/form-data with field "after_image" + body field "resolution_notes"
  */
@@ -334,7 +378,10 @@ async function resolveReport(req, res, next) {
     }
 
     const { resolution_notes } = req.body;
-    const officerAudit = req.officer ? `\n[Verified Resolution by: ${req.officer.name} (${req.officer.id}), ${req.officer.department}]` : '';
+    const officer = req.officer;
+    const officerAudit = officer
+      ? `\n[Verified Resolution by: ${officer.name} (${officer.id}), ${officer.designation} (${officer.level_name || 'District Level'})]`
+      : '';
     const finalNotes = (resolution_notes ? resolution_notes + officerAudit : officerAudit.trim()) || null;
 
     await pool.query(
@@ -459,12 +506,12 @@ async function trackTicket(req, res, next) {
 
     const report = rows[0];
 
-    // Compute progress timeline milestones
+    // Compute progress timeline milestones with official administrative hierarchy
     const timeline = [
       {
         step: 1,
-        title: 'Grievance Registered',
-        description: 'Citizen report filed with photo evidence and GPS coordinates.',
+        title: 'Citizen Grievance Registered',
+        description: 'Citizen report filed with verified photo evidence and GPS coordinates.',
         timestamp: report.created_at,
         completed: true,
         current: report.status === 'Reported' && (report.confirmations || 1) < 3
@@ -479,18 +526,18 @@ async function trackTicket(req, res, next) {
       },
       {
         step: 3,
-        title: 'Municipal Action & Field Inspection',
-        description: `Designated Ward Officer dispatched for dust suppression, fire containment, or waste clearance in ${report.ward}.`,
+        title: 'Level 1 & 2: Field Squad Inspection & Action',
+        description: `Designated Ward Officer (L1) & Taluka Squad (L2) dispatched for dust suppression, fire containment, or waste clearance in ${report.ward}.`,
         timestamp: report.status === 'In Progress' || report.status === 'Resolved' ? report.created_at : null,
         completed: report.status === 'In Progress' || report.status === 'Resolved',
         current: report.status === 'In Progress'
       },
       {
         step: 4,
-        title: 'Issue Resolved & Audited',
+        title: 'Level 3: District Audit & Certified Resolution',
         description: report.status === 'Resolved'
-          ? (report.resolution_notes || 'Cleaned up and verified with timestamped photographic proof.')
-          : 'Pending physical cleanup and supervisor verification.',
+          ? (report.resolution_notes || 'Cleaned up and verified with timestamped photographic proof and district supervisor sign-off.')
+          : 'Pending physical cleanup and Level 3 supervisor verification.',
         timestamp: report.resolved_at || null,
         completed: report.status === 'Resolved',
         current: report.status === 'Resolved'
@@ -514,6 +561,7 @@ module.exports = {
   createReport,
   analyzeImage,
   confirmReport,
+  updateReportStatus,
   resolveReport,
   getAnalytics,
   getReportById,
