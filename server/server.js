@@ -65,10 +65,12 @@ app.use((err, _req, res, _next) => {
 });
 
 // ── Start ────────────────────────────────────────────────────────────────────
-app.listen(PORT, () => {
-  console.log(`\n🌿 EcoPulse server running on http://localhost:${PORT}`);
-  console.log(`   API health: http://localhost:${PORT}/api/health`);
-  console.log(`   Press Ctrl+C to stop.\n`);
-});
+if (require.main === module || !process.env.VERCEL) {
+  app.listen(PORT, () => {
+    console.log(`\n🌿 EcoPulse server running on http://localhost:${PORT}`);
+    console.log(`   API health: http://localhost:${PORT}/api/health`);
+    console.log(`   Press Ctrl+C to stop.\n`);
+  });
+}
 
 module.exports = app;
