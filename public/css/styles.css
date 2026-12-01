@@ -503,6 +503,7 @@ body {
 .dropzone__title { font-size: 14px; font-weight: 600; color: var(--slate-700); margin-bottom: 4px; }
 .dropzone__hint  { font-size: 12px; }
 .dropzone__preview { width: 100%; height: 220px; object-fit: cover; display: block; }
+.dropzone__preview[hidden] { display: none !important; }
 .dropzone--modal { min-height: 180px; }
 
 /* Chip row */
@@ -1029,7 +1030,7 @@ body {
    TOAST NOTIFICATIONS
 ════════════════════════════════════════════════════════════ */
 .toast-container {
-  position: fixed; bottom: 24px; right: 24px; z-index: 9999;
+  position: fixed; top: 72px; right: 20px; z-index: 9999;
   display: flex; flex-direction: column; gap: 10px;
   pointer-events: none;
 }
@@ -1751,6 +1752,6 @@ body {
   .kpi__value { font-size: 18px; }
   .form-actions { flex-direction: column; }
   .btn--lg { width: 100%; }
-  .toast-container { left: 16px; right: 16px; bottom: 16px; }
+  .toast-container { top: 70px; left: 16px; right: 16px; bottom: auto; }
   .toast { min-width: unset; }
 }

@@ -53,13 +53,29 @@
     );
   }
 
-  function renderTicketDetails(data, timeline, audits) {
+  function renderTicketDetails(data, timeline, audits, relatedTickets) {
     var container = el('ticketResultContainer');
     if (!container) return;
 
     var statusCls = data.status === 'Resolved' ? 'resolved' : (data.status === 'In Progress' ? 'inprogress' : 'reported');
     var emoji = EcoAPI.categoryEmoji(data.category);
     var aqi = EcoAPI.aqiLabel(data.aqi_reading);
+
+    var relatedHtml = '';
+    if (relatedTickets && relatedTickets.length > 1) {
+      relatedHtml =
+        '<div style="background:var(--slate-50);border:1px solid var(--slate-200);border-radius:8px;padding:10px 14px;margin-bottom:14px;">' +
+          '<div style="font-size:12px;font-weight:700;color:var(--slate-700);margin-bottom:6px;">📋 Multiple grievances found for this query (' + relatedTickets.length + '):</div>' +
+          '<div style="display:flex;flex-wrap:wrap;gap:6px;">' +
+            relatedTickets.map(function (rt) {
+              var isCurrent = rt.ticket_number === data.ticket_number;
+              return '<button type="button" class="track-chip-sample track-related-chip" data-ticket="' + EcoAPI.escHtml(rt.ticket_number) + '" style="' + (isCurrent ? 'background:var(--emerald);color:#fff;border-color:var(--emerald);font-weight:700;' : '') + '">' +
+                EcoAPI.escHtml(rt.ticket_number) + ' (' + EcoAPI.escHtml(rt.status) + ')' +
+              '</button>';
+            }).join('') +
+          '</div>' +
+        '</div>';
+    }
 
     // Mask phone number for civic privacy e.g. +91 98*****410
     var contact = data.complainant_contact ? String(data.complainant_contact) : '';
@@ -184,6 +200,7 @@
     }
 
     container.innerHTML =
+      relatedHtml +
       '<div class="ticket-card">' +
         // Card Header
         '<div class="ticket-card__header">' +
@@ -191,7 +208,7 @@
             '<div class="ticket-card__badge-row">' +
               '<span class="ticket-badge ticket-badge--' + statusCls + '">' + EcoAPI.escHtml(data.status) + '</span>' +
               (data.exif_verified ? '<span class="ticket-badge ticket-badge--exif">📷 EXIF Verified</span>' : '') +
-              (data.aqi_reading !== null ? '<span class="ticket-badge ticket-badge--aqi">AQI ' + data.aqi_reading + ' (' + aqi.text + ')</span>' : '') +
+              (data.aqi_reading !== null && data.aqi_reading !== undefined ? '<span class="ticket-badge ticket-badge--aqi">AQI ' + data.aqi_reading + ' (' + aqi.text + ')</span>' : '') +
               '<span class="ticket-badge ticket-badge--conf">🗳️ ' + (data.confirmations || 1) + ' Confirmations</span>' +
             '</div>' +
             '<h2 class="ticket-card__ticket-no">' + EcoAPI.escHtml(data.ticket_number || ('#EP-' + data.id)) + '</h2>' +
@@ -267,6 +284,16 @@
       '</div>';
 
     container.removeAttribute('hidden');
+
+    // Attach related ticket chip handlers
+    container.querySelectorAll('.track-related-chip').forEach(function (btn) {
+      btn.addEventListener('click', function () {
+        var tkt = btn.getAttribute('data-ticket');
+        var inp = el('trackQueryInput');
+        if (inp) inp.value = tkt;
+        trackSearch(tkt);
+      });
+    });
 
     // Attach button handlers
     var dlSlipBtn = el('trackDownloadSlipBtn');
@@ -373,8 +400,40 @@
     }
   }
 
+  var isSearching = false;
+
+  function renderRecentTicketChips() {
+    var container = el('trackRecentTicketsRow');
+    if (!container) return;
+    try {
+      var recents = JSON.parse(localStorage.getItem('ep_recent_tickets') || '[]');
+      if (recents && recents.length > 0) {
+        container.innerHTML =
+          '<span class="track-samples-label" style="color:var(--emerald-d);font-weight:700;">🎫 Your Filed Grievances:</span>' +
+          recents.map(function(t) {
+            return '<button type="button" class="track-chip-sample track-chip-recent" data-ticket="' + EcoAPI.escHtml(t) + '">' + EcoAPI.escHtml(t) + '</button>';
+          }).join('');
+        container.removeAttribute('hidden');
+
+        container.querySelectorAll('.track-chip-recent').forEach(function(btn) {
+          btn.addEventListener('click', function() {
+            var tkt = btn.getAttribute('data-ticket');
+            var input = el('trackQueryInput');
+            if (input) input.value = tkt;
+            trackSearch(tkt);
+          });
+        });
+      } else {
+        container.setAttribute('hidden', '');
+      }
+    } catch (_e) {}
+  }
+
   function trackSearch(query) {
     if (!query) return;
+    if (isSearching) return;
+    isSearching = true;
+
     var container = el('ticketResultContainer');
     var feedback  = el('trackFeedback');
     var searchBtn = el('trackSearchBtn');
@@ -392,13 +451,15 @@
 
     EcoAPI.trackTicket(query)
       .then(function (res) {
+        isSearching = false;
         if (searchBtn) {
           searchBtn.classList.remove('btn--loading');
           searchBtn.disabled = false;
         }
-        renderTicketDetails(res.data, res.timeline, res.audits);
+        renderTicketDetails(res.data, res.timeline, res.audits, res.related_tickets);
       })
       .catch(function (err) {
+        isSearching = false;
         if (searchBtn) {
           searchBtn.classList.remove('btn--loading');
           searchBtn.disabled = false;
@@ -437,9 +498,13 @@
   }
 
   function init() {
-    if (initialized) return;
+    if (initialized) {
+      renderRecentTicketChips();
+      return;
+    }
     initialized = true;
     setupTrackForm();
+    renderRecentTicketChips();
   }
 
   // Hook for external call (e.g. from report submission success)
@@ -456,6 +521,7 @@
   document.addEventListener('viewActivated', function (e) {
     if (e.detail === 'track') {
       init();
+      renderRecentTicketChips();
     }
   });
 

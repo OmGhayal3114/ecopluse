@@ -20,7 +20,8 @@ let isMySQLConnected = false;
 let rawPool = null;
 
 try {
-  const dbUrl = process.env.TIDB_DATABASE_URL || process.env.DATABASE_URL;
+  const dbUrl = process.env.TIDB_DATABASE_URL || process.env.DATABASE_URL || '';
+  const hasExplicitHost = Boolean(dbUrl || process.env.DB_HOST);
   const isTiDB = Boolean(
     dbUrl ||
     (process.env.DB_HOST && process.env.DB_HOST.includes('tidb')) ||
@@ -29,58 +30,66 @@ try {
     process.env.TIDB_ENABLE_SSL === 'true'
   );
 
-  let poolConfig;
+  if (hasExplicitHost) {
+    let poolConfig;
 
-  if (dbUrl) {
-    poolConfig = {
-      uri: dbUrl,
-      waitForConnections: true,
-      connectionLimit: 10,
-      queueLimit: 0,
-      ssl: {
-        minVersion: 'TLSv1.2',
-        rejectUnauthorized: true,
-      },
-    };
-  } else {
-    poolConfig = {
-      host:               process.env.DB_HOST     || 'localhost',
-      user:               process.env.DB_USER     || 'root',
-      password:           process.env.DB_PASSWORD || '',
-      database:           process.env.DB_NAME     || 'ecopulse',
-      port:               parseInt(process.env.DB_PORT || (isTiDB ? '4000' : '3306'), 10),
-      waitForConnections: true,
-      connectionLimit:    10,
-      queueLimit:         0,
-      timezone:           '+05:30',
-      charset:            'utf8mb4',
-      decimalNumbers:     true,
-    };
-
-    if (isTiDB) {
-      poolConfig.ssl = {
-        minVersion: 'TLSv1.2',
-        rejectUnauthorized: true,
+    if (dbUrl) {
+      poolConfig = {
+        uri: dbUrl,
+        waitForConnections: true,
+        connectionLimit: 10,
+        queueLimit: 0,
+        enableKeepAlive: true,
+        keepAliveInitialDelay: 10000,
+        ssl: {
+          minVersion: 'TLSv1.2',
+          rejectUnauthorized: true,
+        },
       };
+    } else {
+      poolConfig = {
+        host:               process.env.DB_HOST,
+        user:               process.env.DB_USER     || 'root',
+        password:           process.env.DB_PASSWORD || '',
+        database:           process.env.DB_NAME     || 'ecopulse',
+        port:               parseInt(process.env.DB_PORT || (isTiDB ? '4000' : '3306'), 10),
+        waitForConnections: true,
+        connectionLimit:    10,
+        queueLimit:         0,
+        enableKeepAlive:    true,
+        keepAliveInitialDelay: 10000,
+        timezone:           '+05:30',
+        charset:            'utf8mb4',
+        decimalNumbers:     true,
+      };
+
+      if (isTiDB) {
+        poolConfig.ssl = {
+          minVersion: 'TLSv1.2',
+          rejectUnauthorized: true,
+        };
+      }
     }
+
+    rawPool = mysql.createPool(poolConfig);
+
+    rawPool.getConnection()
+      .then(async conn => {
+        isMySQLConnected = true;
+        const targetType = isTiDB ? 'TiDB Serverless / Cloud' : 'MySQL';
+        console.log(`✅ [DB] Connected to ${targetType} database successfully.`);
+        conn.release();
+        await syncWithRemoteDatabase(rawPool);
+      })
+      .catch(err => {
+        isMySQLConnected = false;
+        console.warn(`⚠️  [DB] Database not reachable (${err.message}).`);
+        console.log('    ⚡ Seamlessly running with in-memory persistence pre-seeded with 20 hotspots.');
+        console.log('    ℹ️  To connect TiDB: Set TIDB_DATABASE_URL or DB_HOST, DB_USER, DB_PASSWORD, DB_PORT=4000.');
+      });
+  } else {
+    console.log('ℹ️  [DB] No remote DB env configured; running with local JSON-backed persistence.');
   }
-
-  rawPool = mysql.createPool(poolConfig);
-
-  rawPool.getConnection()
-    .then(async conn => {
-      isMySQLConnected = true;
-      const targetType = isTiDB ? 'TiDB Serverless / Cloud' : 'MySQL';
-      console.log(`✅ [DB] Connected to ${targetType} database successfully.`);
-      conn.release();
-      await syncWithRemoteDatabase(rawPool);
-    })
-    .catch(err => {
-      isMySQLConnected = false;
-      console.warn(`⚠️  [DB] Database not reachable (${err.message}).`);
-      console.log('    ⚡ Seamlessly running with in-memory persistence pre-seeded with 20 hotspots.');
-      console.log('    ℹ️  To connect TiDB: Set TIDB_DATABASE_URL or DB_HOST, DB_USER, DB_PASSWORD, DB_PORT=4000.');
-    });
 } catch (err) {
   isMySQLConnected = false;
   console.warn('⚠️  [DB] Could not initialize database pool: ' + err.message);
@@ -283,6 +292,10 @@ async function memQuery(sql, args = []) {
     if (norm.includes('status = ?')) {
       const st = args[argIdx++];
       res = res.filter(r => r.status === st);
+    }
+    if (norm.includes('state = ?')) {
+      const stateVal = String(args[argIdx++] || '').toLowerCase();
+      res = res.filter(r => String(r.state || 'Maharashtra').toLowerCase() === stateVal);
     }
     if (norm.includes('ward = ?')) {
       const wd = args[argIdx++];
@@ -589,7 +602,7 @@ async function memQuery(sql, args = []) {
 // ── Exported Pool Interface ──────────────────────────────────────────────────
 const pool = {
   async query(sql, args) {
-    if (isMySQLConnected && rawPool) {
+    if (rawPool) {
       try {
         const res = await rawPool.query(sql, args);
         const trimmed = (typeof sql === 'string' ? sql.trim().toUpperCase() : '');
@@ -604,7 +617,7 @@ const pool = {
         }
         return res;
       } catch (err) {
-        console.warn('MySQL query error, using local store:', err.message);
+        console.warn('[DB] MySQL query error, using local fallback store:', err.message);
         return memQuery(sql, args);
       }
     }
@@ -612,8 +625,12 @@ const pool = {
   },
   memQuery,
   async getConnection() {
-    if (isMySQLConnected && rawPool) {
-      return rawPool.getConnection();
+    if (rawPool) {
+      try {
+        return await rawPool.getConnection();
+      } catch (err) {
+        console.warn('[DB] getConnection error, using stub:', err.message);
+      }
     }
     return {
       release() {},

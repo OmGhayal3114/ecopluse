@@ -46,6 +46,15 @@
     var container = document.getElementById('toastContainer');
     if (!container) return;
 
+    // Prevent duplicate spam of identical toasts
+    var existing = container.querySelectorAll('.toast__msg');
+    for (var i = 0; i < existing.length; i++) {
+      if (existing[i].textContent === msg) return;
+    }
+    while (container.childElementCount >= 3) {
+      if (container.firstElementChild) container.removeChild(container.firstElementChild);
+    }
+
     var icons = { success: '✅', error: '❌', warning: '⚠️', info: 'ℹ️' };
     var toast  = document.createElement('div');
     toast.className = 'toast toast--' + type;

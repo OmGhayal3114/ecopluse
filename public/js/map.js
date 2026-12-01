@@ -10,6 +10,8 @@
   var markersLayer = null;
   var heatLayer  = null;
   var allReports = [];
+  var lastFilteredReports = [];
+  var loadSeq    = 0;
   var mapInited  = false;
 
   // ── Status → colour mapping ──────────────────────────────────────────────
@@ -99,6 +101,69 @@
     );
   }
 
+  // ── Popup button event binder ────────────────────────────────────────────
+  function bindPopupEvents(marker, r) {
+    var popup = marker.getPopup();
+    var root  = popup ? popup.getElement() : document;
+    if (!root) root = document;
+
+    // Confirm button
+    var confirmBtn = root.querySelector('.ep-popup__btn--confirm[data-id="' + r.id + '"]');
+    if (confirmBtn) {
+      confirmBtn.addEventListener('click', function () {
+        var fp = EcoAPI.getFingerprint();
+        confirmBtn.disabled = true;
+        confirmBtn.textContent = '…';
+        EcoAPI.confirmReport(r.id, fp)
+          .then(function (res) {
+            r.confirmations = res.confirmations;
+            marker.setIcon(buildIcon(r));
+            EcoAPI.showToast('Confirmed! Total: ' + res.confirmations, 'success');
+            if (popup) {
+              popup.setContent(buildPopupHTML(r));
+              bindPopupEvents(marker, r);
+            }
+          })
+          .catch(function (err) {
+            EcoAPI.showToast(err.message || 'Could not confirm', 'warning');
+            confirmBtn.disabled = false;
+            confirmBtn.textContent = '+1 Confirm';
+          });
+      });
+    }
+
+    // Escalation notice copy button
+    var escalateBtn = root.querySelector('.ep-popup__btn--escalate[data-id="' + r.id + '"]');
+    if (escalateBtn) {
+      escalateBtn.addEventListener('click', function () {
+        var notice = buildEscalationNotice(r);
+        navigator.clipboard.writeText(notice)
+          .then(function () { EcoAPI.showToast('Escalation notice copied to clipboard!', 'success'); })
+          .catch(function () {
+            var ta = document.createElement('textarea');
+            ta.value = notice; document.body.appendChild(ta);
+            ta.select(); document.execCommand('copy');
+            document.body.removeChild(ta);
+            EcoAPI.showToast('Copied!', 'success');
+          });
+      });
+    }
+
+    // Track Ticket button
+    var ticketVal = r.ticket_number || ('#EP-' + r.id);
+    var trackBtn  = root.querySelector('.ep-popup__btn--track[data-ticket="' + ticketVal + '"]');
+    if (trackBtn) {
+      trackBtn.addEventListener('click', function () {
+        if (typeof global.switchView === 'function') global.switchView('track');
+        else {
+          var tabBtn = document.querySelector('.nav-tab[data-view="track"]');
+          if (tabBtn) tabBtn.click();
+        }
+        if (global.EcoTrack) global.EcoTrack.loadTicket(r.ticket_number || r.id);
+      });
+    }
+  }
+
   // ── Render marker layer ──────────────────────────────────────────────────
   function renderMarkers(reports) {
     if (markersLayer) {
@@ -118,55 +183,7 @@
       });
 
       marker.on('popupopen', function () {
-        // Confirm button
-        var confirmBtn = document.querySelector('.ep-popup__btn--confirm[data-id="' + r.id + '"]');
-        if (confirmBtn) {
-          confirmBtn.addEventListener('click', function () {
-            var fp = EcoAPI.getFingerprint();
-            confirmBtn.disabled = true;
-            confirmBtn.textContent = '…';
-            EcoAPI.confirmReport(r.id, fp)
-              .then(function (res) {
-                r.confirmations = res.confirmations;
-                marker.setIcon(buildIcon(r));
-                EcoAPI.showToast('Confirmed! Total: ' + res.confirmations, 'success');
-                marker.getPopup().setContent(buildPopupHTML(r));
-              })
-              .catch(function (err) {
-                EcoAPI.showToast(err.message || 'Could not confirm', 'warning');
-                confirmBtn.disabled = false;
-                confirmBtn.textContent = '+1 Confirm';
-              });
-          });
-        }
-
-        // Escalation notice copy button
-        var escalateBtn = document.querySelector('.ep-popup__btn--escalate[data-id="' + r.id + '"]');
-        if (escalateBtn) {
-          escalateBtn.addEventListener('click', function () {
-            var notice = buildEscalationNotice(r);
-            navigator.clipboard.writeText(notice)
-              .then(function () { EcoAPI.showToast('Escalation notice copied to clipboard!', 'success'); })
-              .catch(function () {
-                // fallback
-                var ta = document.createElement('textarea');
-                ta.value = notice; document.body.appendChild(ta);
-                ta.select(); document.execCommand('copy');
-                document.body.removeChild(ta);
-                EcoAPI.showToast('Copied!', 'success');
-              });
-          });
-        }
-
-        // Track Ticket button
-        var trackBtn = document.querySelector('.ep-popup__btn--track[data-ticket="' + (r.ticket_number || ('#EP-' + r.id)) + '"]');
-        if (trackBtn) {
-          trackBtn.addEventListener('click', function () {
-            var tabBtn = document.querySelector('.nav-tab[data-view="track"]');
-            if (tabBtn) tabBtn.click();
-            if (global.EcoTrack) global.EcoTrack.loadTicket(r.ticket_number || r.id);
-          });
-        }
+        bindPopupEvents(marker, r);
       });
 
       markersLayer.addLayer(marker);
@@ -199,7 +216,7 @@
       'Status      : ' + r.status,
       'Confirmations: ' + r.confirmations,
       'Reported    : ' + EcoAPI.formatDate(r.created_at),
-      'AQI Reading : ' + (r.aqi_reading !== null ? r.aqi_reading : 'N/A'),
+      'AQI Reading : ' + (r.aqi_reading !== null && r.aqi_reading !== undefined ? r.aqi_reading : 'N/A'),
       'Coordinates : ' + r.latitude + ', ' + r.longitude,
       'Map Link    : ' + mapUrl,
       '',
@@ -287,9 +304,29 @@
     return params;
   }
 
+  // ── Apply pins vs heatmap synchronously based on current toggle ──────────
+  function applyMapLayer() {
+    if (!map) return;
+    var toggle = document.getElementById('heatmapToggle');
+    var heatOn = Boolean(toggle && toggle.checked);
+    var optPins = document.getElementById('optPins');
+    var optHeat = document.getElementById('optHeat');
+    optPins && optPins.classList.toggle('active', !heatOn);
+    optHeat && optHeat.classList.toggle('active',  heatOn);
+
+    if (heatOn) {
+      if (markersLayer) markersLayer.clearLayers();
+      renderHeatmap(lastFilteredReports);
+    } else {
+      if (heatLayer) { map.removeLayer(heatLayer); heatLayer = null; }
+      renderMarkers(lastFilteredReports);
+    }
+  }
+
   // ── Load & render all reports ────────────────────────────────────────────
   function loadReports() {
     var params = gatherFilters();
+    var reqId = ++loadSeq;
 
     // Which statuses are checked?
     var checked = [];
@@ -297,11 +334,9 @@
       if (cb.checked) checked.push(cb.value);
     });
 
-    // Show heatmap or pins?
-    var heatOn = document.getElementById('heatmapToggle') && document.getElementById('heatmapToggle').checked;
-
     EcoAPI.getReports(params)
       .then(function (res) {
+        if (reqId !== loadSeq) return; // Ignore stale out-of-order response
         allReports = res.data || [];
         // Filter by status client-side (server supports single status only)
         var filtered = allReports.filter(function (r) { return checked.indexOf(r.status) !== -1; });
@@ -313,18 +348,13 @@
           });
         }
 
+        lastFilteredReports = filtered;
         updateKPIs(filtered);
         populateHotspotList(filtered);
-
-        if (heatOn) {
-          if (markersLayer) markersLayer.clearLayers();
-          renderHeatmap(filtered);
-        } else {
-          if (heatLayer) { map.removeLayer(heatLayer); heatLayer = null; }
-          renderMarkers(filtered);
-        }
+        applyMapLayer();
       })
       .catch(function (err) {
+        if (reqId !== loadSeq) return;
         EcoAPI.showToast('Map load error: ' + err.message, 'error');
       });
   }
@@ -350,56 +380,18 @@
 
     loadReports();
 
-    // ── Current user location marker reference ─────────────────────────────
+    // ── Current user location helper (supports auto-detect & manual FAB) ───
     var userLocationMarker = null;
     var userAccuracyCircle = null;
 
-    // ── Heatmap toggle ─────────────────────────────────────────────────────
-    var toggle  = document.getElementById('heatmapToggle');
-    var optPins = document.getElementById('optPins');
-    var optHeat = document.getElementById('optHeat');
-    if (toggle) {
-      toggle.addEventListener('change', function () {
-        optPins && optPins.classList.toggle('active', !toggle.checked);
-        optHeat && optHeat.classList.toggle('active',  toggle.checked);
-        loadReports();
-      });
-    }
-
-    // ── Category pills ─────────────────────────────────────────────────────
-    document.getElementById('categoryFilters').addEventListener('click', function (e) {
-      var pill = e.target.closest('.pill');
-      if (!pill) return;
-      document.querySelectorAll('#categoryFilters .pill').forEach(function (p) { p.classList.remove('active'); });
-      pill.classList.add('active');
-    });
-
-    // ── Apply / Reset filters ──────────────────────────────────────────────
-    document.getElementById('applyFilters').addEventListener('click', loadReports);
-    document.getElementById('resetFilters').addEventListener('click', function () {
-      document.querySelectorAll('#categoryFilters .pill').forEach(function (p) { p.classList.remove('active'); });
-      document.querySelector('#categoryFilters .pill--all').classList.add('active');
-      document.querySelectorAll('#statusFilters input').forEach(function (cb) { cb.checked = true; });
-      var sf = document.getElementById('mapStateFilter');
-      if (sf) sf.value = '';
-      document.getElementById('timeFilter').value = '';
-      loadReports();
-    });
-
-    // Status checkboxes
-    document.querySelectorAll('#statusFilters input').forEach(function (cb) {
-      cb.addEventListener('change', loadReports);
-    });
-
-    // ── Locate me FAB (Visual Current Location Radar Marker) ────────────────
-    document.getElementById('locateMe').addEventListener('click', function () {
+    function detectCurrentLocation(silent) {
       if (!navigator.geolocation) {
-        EcoAPI.showToast('Geolocation not supported by your browser.', 'warning');
+        if (!silent) EcoAPI.showToast('Geolocation not supported by your browser.', 'warning');
         return;
       }
 
       var btn = document.getElementById('locateMe');
-      if (btn) btn.style.opacity = '0.6';
+      if (btn && !silent) btn.style.opacity = '0.6';
 
       navigator.geolocation.getCurrentPosition(
         function (pos) {
@@ -407,6 +399,9 @@
           var lat = pos.coords.latitude;
           var lng = pos.coords.longitude;
           var acc = pos.coords.accuracy || 60;
+
+          global.EcoUserLocation = { lat: lat, lng: lng, accuracy: acc };
+          document.dispatchEvent(new CustomEvent('ecoLocationDetected', { detail: global.EcoUserLocation }));
 
           if (userLocationMarker) map.removeLayer(userLocationMarker);
           if (userAccuracyCircle) map.removeLayer(userAccuracyCircle);
@@ -427,18 +422,67 @@
           });
 
           userLocationMarker = L.marker([lat, lng], { icon: userIcon }).addTo(map);
-          userLocationMarker.bindPopup('<b>📍 Your Current Location</b><br>Accuracy radius: ~' + Math.round(acc) + ' m').openPopup();
+          userLocationMarker.bindPopup('<b>📍 Your Current Location</b><br>Accuracy radius: ~' + Math.round(acc) + ' m');
+          if (!silent) userLocationMarker.openPopup();
 
-          map.flyTo([lat, lng], 15, { duration: 1.2 });
-          EcoAPI.showToast('📍 Located your current position!', 'success');
+          map.flyTo([lat, lng], silent ? 13 : 15, { duration: 1.2 });
+          if (!silent) EcoAPI.showToast('📍 Located your current position!', 'success');
         },
         function (err) {
           if (btn) btn.style.opacity = '1';
-          var msg = err.code === 1 ? 'Location permission denied by browser.' : 'Could not obtain GPS location.';
-          EcoAPI.showToast(msg, 'warning');
+          if (!silent) {
+            var msg = err.code === 1 ? 'Location permission denied by browser.' : 'Could not obtain GPS location.';
+            EcoAPI.showToast(msg, 'warning');
+          }
         },
         { timeout: 10000, enableHighAccuracy: true }
       );
+    }
+
+    // Automatically detect current location when map opens
+    detectCurrentLocation(true);
+
+    // ── Heatmap toggle ─────────────────────────────────────────────────────
+    var toggle  = document.getElementById('heatmapToggle');
+    if (toggle) {
+      toggle.addEventListener('change', function () {
+        applyMapLayer();
+      });
+    }
+
+    // ── Category pills ─────────────────────────────────────────────────────
+    document.getElementById('categoryFilters').addEventListener('click', function (e) {
+      var pill = e.target.closest('.pill');
+      if (!pill) return;
+      document.querySelectorAll('#categoryFilters .pill').forEach(function (p) { p.classList.remove('active'); });
+      pill.classList.add('active');
+      loadReports();
+    });
+
+    // ── Apply / Reset filters ──────────────────────────────────────────────
+    document.getElementById('applyFilters').addEventListener('click', loadReports);
+    document.getElementById('resetFilters').addEventListener('click', function () {
+      document.querySelectorAll('#categoryFilters .pill').forEach(function (p) { p.classList.remove('active'); });
+      document.querySelector('#categoryFilters .pill--all').classList.add('active');
+      document.querySelectorAll('#statusFilters input').forEach(function (cb) { cb.checked = true; });
+      var sf = document.getElementById('mapStateFilter');
+      if (sf) sf.value = '';
+      document.getElementById('timeFilter').value = '';
+      loadReports();
+    });
+
+    // State, Timeframe & Status auto-apply
+    var stateFilterEl = document.getElementById('mapStateFilter');
+    if (stateFilterEl) stateFilterEl.addEventListener('change', loadReports);
+    var timeFilterEl = document.getElementById('timeFilter');
+    if (timeFilterEl) timeFilterEl.addEventListener('change', loadReports);
+    document.querySelectorAll('#statusFilters input').forEach(function (cb) {
+      cb.addEventListener('change', loadReports);
+    });
+
+    // ── Locate me FAB (Visual Current Location Radar Marker) ────────────────
+    document.getElementById('locateMe').addEventListener('click', function () {
+      detectCurrentLocation(false);
     });
 
     // ── Refresh FAB ───────────────────────────────────────────────────────

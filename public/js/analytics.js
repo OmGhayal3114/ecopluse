@@ -281,7 +281,10 @@
 
   // ── Activate on view switch ───────────────────────────────────────────────
   document.addEventListener('viewActivated', function (e) {
-    if (e.detail === 'analytics') init();
+    if (e.detail === 'analytics') {
+      if (!initialized) init();
+      else loadAnalytics();
+    }
   });
 
 }());

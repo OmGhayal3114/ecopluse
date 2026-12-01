@@ -74,19 +74,20 @@ function heuristicCategory(filename = '', mimetype = '') {
  */
 async function getReports(req, res, next) {
   try {
-    const { category, status, timeframe, ward } = req.query;
+    const { category, status, timeframe, ward, state } = req.query;
 
     let sql    = 'SELECT * FROM reports WHERE 1=1';
     const args = [];
 
     if (category) { sql += ' AND category = ?'; args.push(category); }
     if (status)   { sql += ' AND status = ?';   args.push(status);   }
-    if (ward)     { sql += ' AND ward = ?';      args.push(ward);     }
+    if (state)    { sql += ' AND state = ?';    args.push(state);    }
+    if (ward)     { sql += ' AND ward = ?';     args.push(ward);     }
 
     if (timeframe === '24h') {
       sql += ' AND created_at >= NOW() - INTERVAL 1 DAY';
     } else if (timeframe === 'nighttime') {
-      sql += ' AND HOUR(created_at) BETWEEN 20 AND 23 OR HOUR(created_at) BETWEEN 0 AND 5';
+      sql += ' AND (HOUR(created_at) BETWEEN 20 AND 23 OR HOUR(created_at) BETWEEN 0 AND 5)';
     } else if (timeframe === 'stale_7d') {
       sql += " AND status != 'Resolved' AND created_at <= NOW() - INTERVAL 7 DAY";
     }
@@ -655,14 +656,15 @@ async function trackTicket(req, res, next) {
 
     let [rows] = await pool.query(
       `SELECT * FROM reports
-       WHERE ticket_number = ?
-          OR ticket_number = ?
-          OR ticket_number LIKE ?
+       WHERE LOWER(ticket_number) = LOWER(?)
+          OR LOWER(ticket_number) = LOWER(?)
+          OR LOWER(ticket_number) LIKE LOWER(?)
           OR id = ?
           OR complainant_contact = ?
           OR complainant_contact LIKE ?
+          OR (LENGTH(?) >= 7 AND REPLACE(REPLACE(REPLACE(complainant_contact, '+91', ''), ' ', ''), '-', '') LIKE ?)
        ORDER BY created_at DESC`,
-      [cleanQuery, queryStr, likePattern, numId, cleanQuery, phonePattern]
+      [cleanQuery, queryStr, likePattern, numId, cleanQuery, phonePattern, digitsOnly, phonePattern]
     );
 
     if ((!rows || !rows.length) && typeof pool.memQuery === 'function') {
@@ -683,9 +685,9 @@ async function trackTicket(req, res, next) {
     const report = rows[0];
     const audits = parseOfficerAuditNotes(report.resolution_notes);
 
-    // Step 3: Field Inspection & Action details
-    let step3Title = 'Level 1 & 2: Field Squad Inspection & Action';
-    let step3Desc = `Designated Ward Officer (L1) & Taluka Squad (L2) dispatched for dust suppression, fire containment, or waste clearance in ${report.ward}.`;
+    // Step 3: Field Inspection & Mitigation Squad details
+    let step3Title = 'Field Squad Inspection & Mitigation';
+    let step3Desc = `Designated Field Squad inspection for pollution containment in ${report.ward}.`;
     let step3OfficerLevel = null;
     let step3OfficerBadge = null;
 
@@ -695,17 +697,15 @@ async function trackTicket(req, res, next) {
       step3Title = `${audits.dispatchOfficer.level_name}: Squad Dispatched`;
       step3Desc = `Field mitigation squad mobilized by ${audits.dispatchOfficer.name} (${audits.dispatchOfficer.designation}) in ${report.ward}.`;
     } else if (report.status === 'In Progress' || report.status === 'Resolved') {
-      step3Title = 'Level 1 / 2: Field Mitigation Squad Active';
+      step3Title = 'Field Mitigation Squad Active';
       step3Desc = `Municipal squad mobilized on-site for immediate containment and clearance in ${report.ward}.`;
-      step3OfficerLevel = 1;
-      step3OfficerBadge = 'Level 1 — Ward Squad Active';
     }
 
     // Step 4: Issue Resolved & Audited details
-    let step4Title = 'Level 3: District Audit & Certified Resolution';
+    let step4Title = 'Administrative Audit & Certified Resolution';
     let step4Desc = report.status === 'Resolved'
-      ? (report.resolution_notes || 'Cleaned up and verified with timestamped photographic proof and district supervisor sign-off.')
-      : 'Pending physical cleanup and Level 3 supervisor verification.';
+      ? (report.resolution_notes || 'Cleaned up and verified with timestamped photographic proof.')
+      : 'Pending physical cleanup and official verification.';
     let step4OfficerLevel = null;
     let step4OfficerBadge = null;
 
@@ -716,8 +716,8 @@ async function trackTicket(req, res, next) {
         step4Title = `${audits.resolveOfficer.level_name}: Certified Resolution`;
         step4Desc = `Cleaned up and officially certified by ${audits.resolveOfficer.name} (${audits.resolveOfficer.designation}). Photographic evidence verified.`;
       } else {
-        step4OfficerLevel = 3;
-        step4OfficerBadge = 'Level 3 — Certified';
+        step4Title = 'Official Resolution & Audit Complete';
+        step4Desc = 'Cleaned up and verified with photographic proof.';
       }
     }
 
@@ -761,12 +761,23 @@ async function trackTicket(req, res, next) {
       }
     ];
 
+    const related_tickets = rows.length > 1
+      ? rows.slice(0, 6).map(r => ({
+          ticket_number: r.ticket_number,
+          title: r.title,
+          status: r.status,
+          ward: r.ward,
+          created_at: r.created_at
+        }))
+      : [];
+
     res.json({
       success: true,
       ticket_number: report.ticket_number,
       data: report,
       timeline,
-      audits
+      audits,
+      related_tickets
     });
   } catch (err) {
     next(err);

@@ -12,11 +12,13 @@
 (function (global) {
   'use strict';
 
-  var miniMap         = null;
-  var miniMarker      = null;
-  var nearbyReportId  = null;   // set when duplicate found
-  var photoFile       = null;
-  var initialized     = false;
+  var miniMap          = null;
+  var miniMarker       = null;
+  var nearbyReportId   = null;   // set when duplicate found
+  var photoFile        = null;
+  var initialized      = false;
+  var userAdjustedPin  = false;
+  var refreshLocationDropdowns = null;
 
   // ── Core DOM & Coordinate Helpers ────────────────────────────────────────
   function el(id) { return document.getElementById(id); }
@@ -192,6 +194,10 @@
     }
 
     populateDistricts(currentSelectedState);
+    refreshLocationDropdowns = function () {
+      stateSelect.value = 'Maharashtra';
+      populateDistricts('Maharashtra');
+    };
 
     stateSelect.addEventListener('change', function () {
       populateDistricts(stateSelect.value);
@@ -247,6 +253,7 @@
     miniMarker = L.marker([lat, lng], { draggable: true, icon: pinIcon }).addTo(miniMap);
 
     miniMarker.on('dragend', function () {
+      userAdjustedPin = true;
       var pos = miniMarker.getLatLng();
       setCoords(pos.lat, pos.lng);
       checkDuplicate(pos.lat, pos.lng);
@@ -271,8 +278,10 @@
       function (pos) {
         btn.classList.remove('btn--loading');
         btn.disabled = false;
+        userAdjustedPin = true;
         var lat = pos.coords.latitude;
         var lng = pos.coords.longitude;
+        global.EcoUserLocation = { lat: lat, lng: lng, accuracy: pos.coords.accuracy || 60 };
         setCoords(lat, lng);
         initMiniMap(lat, lng);
         checkDuplicate(lat, lng);
@@ -524,6 +533,15 @@
           var ticketNo = res.ticket_number || ('#EP-' + res.data.id);
           var rep = res.data;
 
+          try {
+            var recents = JSON.parse(localStorage.getItem('ep_recent_tickets') || '[]');
+            if (!recents.includes(ticketNo)) {
+              recents.unshift(ticketNo);
+              if (recents.length > 5) recents.pop();
+              localStorage.setItem('ep_recent_tickets', JSON.stringify(recents));
+            }
+          } catch (_e) {}
+
           feedback.className = 'form-feedback form-feedback--ticket-success';
           feedback.innerHTML =
             '<div class="ticket-success-card">' +
@@ -578,16 +596,22 @@
             });
           }
 
-          // Reset inputs
+          // Reset inputs cleanly for next filing
           form.reset();
           photoFile = null;
+          userAdjustedPin = false;
+          if (typeof refreshLocationDropdowns === 'function') refreshLocationDropdowns();
           if (el('photoPreview')) el('photoPreview').setAttribute('hidden', '');
           if (el('dropzoneInner')) el('dropzoneInner').style.display = '';
           if (el('chipRow')) el('chipRow').setAttribute('hidden', '');
-          if (el('locationCoordsDisplay')) el('locationCoordsDisplay').textContent = 'Not set';
+          if (el('categoryHint')) el('categoryHint').setAttribute('hidden', '');
           if (el('descCharCount')) el('descCharCount').textContent = '0';
           hideDuplicateBanner();
-          if (miniMarker && miniMap) { miniMap.removeLayer(miniMarker); miniMarker = null; }
+
+          var resetLat = (global.EcoUserLocation && global.EcoUserLocation.lat) || 18.5204;
+          var resetLng = (global.EcoUserLocation && global.EcoUserLocation.lng) || 73.8567;
+          setCoords(resetLat, resetLng);
+          initMiniMap(resetLat, resetLng);
 
           if (global.EcoMap) global.EcoMap.reload();
           EcoAPI.showToast('Grievance registered! Ticket: ' + ticketNo, 'success', 5000);
@@ -649,16 +673,29 @@
     setupForm();
     setupCategoryChange();
 
-    // Start the mini-map with a default location (Pune) so it's not blank
-    var defaultLat = 18.5204, defaultLng = 73.8567;
+    // Start the mini-map with user's detected location or Pune fallback
+    var defaultLat = (global.EcoUserLocation && global.EcoUserLocation.lat) || 18.5204;
+    var defaultLng = (global.EcoUserLocation && global.EcoUserLocation.lng) || 73.8567;
     setCoords(defaultLat, defaultLng);
     setTimeout(function () { initMiniMap(defaultLat, defaultLng); }, 100);
   }
+
+  // Sync automatically if Live Map detects user GPS while pin wasn't manually dragged
+  document.addEventListener('ecoLocationDetected', function (e) {
+    if (!userAdjustedPin && e.detail && e.detail.lat && e.detail.lng) {
+      setCoords(e.detail.lat, e.detail.lng);
+      if (miniMap) initMiniMap(e.detail.lat, e.detail.lng);
+    }
+  });
 
   // ── Activate on view switch & page load ─────────────────────────────────
   document.addEventListener('viewActivated', function (e) {
     if (e.detail === 'report') {
       init();
+      if (!userAdjustedPin && global.EcoUserLocation && global.EcoUserLocation.lat) {
+        setCoords(global.EcoUserLocation.lat, global.EcoUserLocation.lng);
+        if (miniMap) initMiniMap(global.EcoUserLocation.lat, global.EcoUserLocation.lng);
+      }
       if (miniMap) setTimeout(function () { miniMap.invalidateSize(); }, 300);
     }
   });
